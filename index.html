@@ -628,7 +628,7 @@ const AX_W = 74, AX_H = 26;
 const SCHEMES = { nova:{up:'#16a34a', down:'#dc2626', upD:'#15803d', downD:'#b91c1c', fillA:0.55, lineA:0.75}, us:{up:'#12a96f', down:'#e5484d'}, kr:{up:'#e0464e', down:'#2f6fe0'} };
 const PALETTE = ['#eab308','#f472b6','#3b82f6','#22c55e','#ef4444','#a78bfa','#06b6d4','#94a3b8'];
 const WIDTHS = [1, 1.5, 2, 3, 4, 5];
-const TFS = [['30','30분'],['60','1시간'],['D','1일'],['W','7일'],['M','1달'],['MM','합성월봉']];
+const TFS = [['1','1분'],['5','5분'],['30','30분'],['60','1시간'],['D','1일'],['W','7일'],['M','1달'],['MM','합성월봉']];
 const TFN = Object.fromEntries(TFS);
 const FIBS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
 const NAMES = {
@@ -871,6 +871,12 @@ function dailyOf(T){
 }
 function seriesFor(T, tf){
   if (!T) return {bars:[], err:'nodata'};
+  if (isLiveTf(tf)){
+    const L = T['x' + tf];
+    if (!L) { liveIntraLoad(T.sym, tf); return {bars:[], err:'liveload'}; }
+    if (!L.bars.length) return {bars:[], err:L.err ? 'livefail' : 'liveload'};
+    return {bars:L.bars};
+  }
   if (tf === '30' || tf === '60'){
     const m = +tf;
     if (!T.intra || !T.intra.length) return {bars:[], err:'nointra'};
@@ -1051,7 +1057,11 @@ function fv(v){
   if (v >= 1e3) return (v / 1e3).toFixed(1) + 'K';
   return String(Math.round(v));
 }
-const isIntra = () => S.tf === '30' || S.tf === '60';
+const isLiveTf = tf => tf === '1' || tf === '5';
+/* 장 구분 (분봉 시각은 뉴욕 시간 그대로 저장되어 있음) */
+const SESS = {pre:{n:'장전', c:'#2563eb', bg:'rgba(37,99,235,0.07)'}, reg:{n:'장중', c:'#16a34a', bg:''}, post:{n:'장후', c:'#9333ea', bg:'rgba(147,51,234,0.08)'}};
+const sessOf = t => { const d = new Date(t), m = d.getHours() * 60 + d.getMinutes(); return m < 570 ? 'pre' : m >= 960 ? 'post' : 'reg'; };
+const isIntra = () => S.tf === '30' || S.tf === '60' || isLiveTf(S.tf);
 function fmtFull(t){
   const d = new Date(t), base = `${d.getFullYear()}.${p2(d.getMonth() + 1)}`;
   if (S.tf === 'M' || S.tf === 'MM') return base;
@@ -1519,6 +1529,15 @@ function draw(){
     ctx.restore();
   }
 
+  /* 장전·장후 구간 배경색 (분봉, 뉴욕 시간 기준: 장전 04:00~09:30, 장후 16:00~20:00) */
+  if (isIntra()){
+    const hw = view.bw / 2, a = Math.max(0, i0), z = Math.min(raw.length - 1, i1);
+    for (let i = a; i <= z; ){
+      const ss = sessOf(raw[i].t); let j = i; while (j + 1 <= z && sessOf(raw[j + 1].t) === ss) j++;
+      if (ss !== 'reg'){ const x0 = Math.round(xOf(i, g) - hw), x1 = Math.round(xOf(j, g) + hw); ctx.fillStyle = SESS[ss].bg; ctx.fillRect(x0, 0, x1 - x0, g.bottom); }
+      i = j + 1;
+    }
+  }
   /* main pane */
   ctx.save(); ctx.beginPath(); ctx.rect(0, M.top, g.pw, M.h); ctx.clip();
   const vp = S.vp.on ? volumeProfile(raw, Math.max(0, i0), Math.min(n - 1, i1), clamp(S.vp.rows | 0, 6, 80), clamp(+S.vp.va || 70, 10, 100)) : null;
@@ -1832,6 +1851,7 @@ function renderLegend(i, cmpS, first){
   const pk = periodKey(b.t, isIntra() ? 'D' : S.tf);
   const inSpan = ev => { if (S.tf !== 'MM') return periodKey(ev.t, isIntra() ? 'D' : S.tf) === pk; const a = new Date(b.t), z = new Date(b.t2 || b.t); return ev.t >= new Date(a.getFullYear(), a.getMonth(), 1).getTime() && ev.t < new Date(z.getFullYear(), z.getMonth() + 1, 1).getTime(); };
   evList(S.sym).forEach(ev => { if (inSpan(ev)) h += `<span class="tag" style="color:${EV_COL[ev.k]}">${ev.k === 'E' ? '실적' : ev.k === 'D' ? '배당' : '메모'}${ev.note ? ' ' + esc(ev.note) : ''}</span>`; });
+  if (isIntra()){ const ss = SESS[sessOf(b.t)]; h += `<span class="tag" style="color:${ss.c}">${ss.n}</span>`; }
   h += `</div><div class="row"><span>${S.tf === 'MM' && b.mc > 1 ? `${fmtFull(b.t)}~${fmtFull(b.t2)} (${b.mc}개월)` : fmtFull(b.t)}</span><span>시 <b>${fp(b.o)}</b></span><span>고 <b>${fp(b.h)}</b></span><span>저 <b>${fp(b.l)}</b></span><span>종 <b style="color:${col}">${fp(b.c)}</b></span><span style="color:${col}">${sgn(chg)}${fp(chg, b.c)} (${sgn(pct)}${pct.toFixed(2)}%)</span>`;
   if (S.vol) h += `<span class="opt">거래량 <b>${fv(b.v)}</b>${R.volma && R.volma[i] ? ` (평균의 ${(b.v / R.volma[i] * 100).toFixed(0)}%)` : ''}</span>`;
   if (S.legendMin){ legendEl.innerHTML = h + `</div>`; return; }
@@ -1857,6 +1877,8 @@ function showEmpty(){
   const el = $('#empty'), T = tickers[S.sym], s = esc(S.sym);
   let h;
   if (!S.sym) h = `<h3>종목을 골라 주세요</h3><p>왼쪽 관심목록에서 종목을 누르거나, 영문 글자를 입력해 검색하세요.</p><div class="acts"><button class="btn" data-act="wl">관심목록 열기</button></div>`;
+  else if (R.err === 'liveload') h = `<h3>${s} ${TFN[S.tf]} 받는 중…</h3><p>장전·장중·장후를 모두 포함한 최근 분봉을 받아 오고 있습니다.</p>`;
+  else if (R.err === 'livefail') h = `<h3>${s} ${TFN[S.tf]}을 받지 못했습니다</h3><p>${esc((T && T['x' + S.tf] && T['x' + S.tf].err) || '')} 잠시 뒤 다시 시도하거나 다른 주기로 보세요.</p><div class="acts"><button class="btn primary" data-act="liveretry">다시 받기</button><button class="btn" data-act="daily">1일 차트로 보기</button></div>`;
   else if (R.err === 'nointra' && dailyOf(T)) h = `<h3>${s} 분봉 데이터가 없습니다</h3><p>30분·1시간 차트는 30분 이하 간격의 분봉 CSV가 필요합니다. 일봉 데이터는 이미 있습니다.</p><div class="acts"><button class="btn primary" data-act="import">분봉 CSV 불러오기</button><button class="btn" data-act="daily">1일 차트로 보기</button></div>`;
   else if (R.err === 'coarse') h = `<h3>${s} 분봉 간격이 맞지 않습니다</h3><p>불러온 분봉이 ${T.im}분 간격이라 ${TFN[S.tf]} 차트를 만들 수 없습니다. ${S.tf}분의 약수 간격(예: 5분, 15분, 30분) 데이터를 넣어 주세요.</p><div class="acts"><button class="btn primary" data-act="import">분봉 CSV 불러오기</button><button class="btn" data-act="daily">1일 차트로 보기</button></div>`;
   else if (srv.on) h = `<h3>${s} 데이터가 서버에 아직 없습니다</h3><p>GitHub 저장소의 config.json에 ${s}를 넣고 저장하면 몇 분 뒤 자동으로 받아져 여기에 나타납니다.</p><div class="acts"><button class="btn primary" data-act="api">자동 갱신 상태 보기</button></div>`;
@@ -2281,6 +2303,7 @@ $('#empty').addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   if (b.dataset.act === 'import') openImport(S.sym);
   else if (b.dataset.act === 'daily'){ S.tf = 'D'; saveSettings(); rebuild(); syncBar(); resetView(); }
+  else if (b.dataset.act === 'liveretry'){ const T = tickers[S.sym]; if (T) delete T['x' + S.tf]; rebuild(); syncBar(); inv(); }
   else if (b.dataset.act === 'wl') togglePanel('#wl', true);
 });
 
@@ -3990,6 +4013,44 @@ async function rtFromYahoo(syms){
   if (!Object.keys(out).length) throw new Error('Yahoo 응답 없음');
   return out;
 }
+/* 1분봉·5분봉 (장전·장중·장후 포함): CNBC 1D(1분, 최근 약 2일)·5D(5분, 최근 약 8거래일). PC 프로그램은 실패 시 Yahoo로 대신 받음 */
+const liveBusy = new Set();
+async function liveFromCnbc(sym, tf){
+  const j = await (await fetch(`https://ts-api.cnbc.com/harmony/app/charts/${tf === '1' ? '1D' : '5D'}.json?symbol=${encodeURIComponent(cnbcSym(sym))}`, {cache:'no-store'})).json();
+  const rows = ((j || {}).barData || {}).priceBars || [];
+  return rows.map(r => ({t:pdate(String(r.tradeTime).slice(0, 12)), o:+r.open, h:+r.high, l:+r.low, c:+r.close, v:+r.volume || 0}));
+}
+async function liveFromYahoo(sym, tf){
+  const nat = window.jwNative; if (!nat || !nat.fetchText) throw new Error('CNBC 연결 실패');
+  const txt = await nat.fetchText(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(RT_YH[sym] || sym)}?interval=${tf}m&range=${tf === '1' ? '5d' : '1mo'}&includePrePost=true`);
+  const res = JSON.parse(txt).chart.result[0], ts = res.timestamp || [], q = res.indicators.quote[0];
+  const f = new Intl.DateTimeFormat('en-CA', {timeZone:'America/New_York', year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hour12:false});
+  const out = [];
+  for (let i = 0; i < ts.length; i++){
+    if (q.close[i] == null || q.open[i] == null) continue;
+    const o = {}; f.formatToParts(new Date(ts[i] * 1000)).forEach(x => { o[x.type] = x.value; });
+    out.push({t:new Date(+o.year, +o.month - 1, +o.day, +o.hour % 24, +o.minute).getTime(), o:q.open[i], h:q.high[i], l:q.low[i], c:q.close[i], v:q.volume[i] || 0});
+  }
+  return out;
+}
+async function liveIntraLoad(sym, tf, quiet){
+  const T = tickers[sym]; const key = sym + '|' + tf;
+  if (!T || T.demo || !validSym(sym) || liveBusy.has(key)) return;
+  liveBusy.add(key);
+  let bars = null, err = '';
+  try { bars = await liveFromCnbc(sym, tf); if (!bars.length) throw new Error('빈 응답'); }
+  catch(e1){ try { bars = await liveFromYahoo(sym, tf); } catch(e2){ err = '분봉 연결 실패 (' + String(e1 && e1.message || e1).slice(0, 40) + ')'; } }
+  liveBusy.delete(key);
+  if (bars) bars = bars.filter(b => isFinite(b.t) && b.c > 0 && b.o > 0).map(b => ({...b, h:Math.max(b.h, b.o, b.c), l:Math.min(b.l, b.o, b.c)})).sort((a, b) => a.t - b.t);
+  const old = T['x' + tf];
+  if (!bars || !bars.length){ if (!old || !old.bars.length) T['x' + tf] = {bars:[], err:err || '데이터 없음', at:Date.now()}; }
+  else T['x' + tf] = {bars, err:'', at:Date.now()};
+  if (sym === S.sym && S.tf === tf){
+    const first = !old || !old.bars.length, n0 = R.n, atEnd = view.end >= R.n - 1;
+    rebuild(); syncBar();
+    if (first) resetView(); else { if (atEnd && R.n > n0) view.end += R.n - n0; inv(); }
+  }
+}
 function rtApply(){
   let cur = false;
   for (const [sym, q] of Object.entries(rt.q)){
@@ -4017,8 +4078,8 @@ function rtRender(){
   const ext = q.ext && /PRE|POST/.test(q.ext.type) ? q.ext : null;
   const np = nyParts(), nm = np.h * 60 + np.mi, today = `${np.y}-${p2(np.m)}-${p2(np.d)}`;
   const regNow = q.st === 'REG_MKT' && q.date === today && nm >= 570 && nm < 960; /* 지수는 장 전에도 REG_MKT로 오므로 날짜·시간까지 확인 */
-  if (regNow && !ext){ el.innerHTML = fmtP(q.c, q.pct, '장중', q.time, true); }
-  else if (ext){ el.innerHTML = fmtP(ext.c, ext.pct, /PRE/.test(ext.type) ? '장전' : '장후', ext.time, rtWindow()); }
+  if (regNow && !ext){ el.innerHTML = fmtP(q.c, q.pct, `<b style="color:${SESS.reg.c}">장중</b>`, q.time, true); }
+  else if (ext){ const k = /PRE/.test(ext.type) ? 'pre' : 'post'; el.innerHTML = fmtP(ext.c, ext.pct, `<b style="color:${SESS[k].c}">${SESS[k].n}</b>`, ext.time, rtWindow()); }
   else { el.innerHTML = fmtP(q.c, q.pct, '종가', '', false); }
   el.title = `실시간 시세 (뉴욕 시간 표시, 출처 ${rt.src || '-'}, ${rt.at ? '확인 ' + shortKST(rt.at) : ''})${rt.err ? ' · 마지막 오류: ' + rt.err : ''}`;
 }
@@ -4026,7 +4087,8 @@ function rtQuoteLine(sym){
   const q = rt.q[sym]; if (!q) return '';
   const ext = q.ext && /PRE|POST/.test(q.ext.type) ? q.ext : null; if (!ext) return '';
   const col = (ext.pct || 0) >= 0 ? 'var(--up)' : 'var(--down)';
-  return `<div class="qdate">${/PRE/.test(ext.type) ? '장전' : '장후'} <b style="color:${col}">${fp(ext.c)}</b> <span style="color:${col}">${ext.pct == null ? '' : sgn(ext.pct) + ext.pct.toFixed(2) + '%'}</span> (뉴욕 ${ext.time || '-'})</div>`;
+  const sk = /PRE/.test(ext.type) ? 'pre' : 'post';
+  return `<div class="qdate"><b style="color:${SESS[sk].c}">${SESS[sk].n}</b> <b style="color:${col}">${fp(ext.c)}</b> <span style="color:${col}">${ext.pct == null ? '' : sgn(ext.pct) + ext.pct.toFixed(2) + '%'}</span> (뉴욕 ${ext.time || '-'})</div>`;
 }
 async function rtPoll(){
   if (rt.busy) return; rt.busy = true;
@@ -4040,6 +4102,7 @@ async function rtPoll(){
       catch(_){ throw e1; }
     }
     rt.q = q; rt.err = ''; rt.at = Date.now();
+    if (isLiveTf(S.tf)) liveIntraLoad(S.sym, S.tf, true);
     const cur = rtApply();
     if (cur){
       const n0 = R.n, atEnd = view.end >= R.n - 1;
@@ -4058,6 +4121,8 @@ async function rtPoll(){
 }
 function startRealtime(){
   rtPoll();
+  /* 실시간 시세가 끊겨도 1분·5분 차트는 따로 1분마다 다시 받음 */
+  setInterval(() => { if (isLiveTf(S.tf) && rtWindow() && !document.hidden && (!tickers[S.sym] || !tickers[S.sym]['x' + S.tf] || Date.now() - tickers[S.sym]['x' + S.tf].at > 55000)) liveIntraLoad(S.sym, S.tf, true); }, 20000);
   rt.timer = setInterval(() => { if (rtWindow() && !document.hidden) rtPoll(); }, RT_EVERY);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - rt.at > RT_EVERY) rtPoll(); });
   window.addEventListener('online', rtPoll);
