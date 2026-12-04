@@ -101,18 +101,6 @@ button{cursor:pointer}
 /* watchlist */
 #wl{flex:none;width:258px;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
 #quote{flex:none;width:236px;background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0;overflow-y:auto}
-#k9p{flex:none;width:318px;background:var(--panel);border-left:1px solid var(--line);min-height:0;overflow-y:auto;padding:6px 10px 14px;font-size:12px}
-#k9p .k9h{display:flex;align-items:center;justify-content:space-between}
-#k9p h3{margin:4px 0;font-size:13px;font-weight:600}
-#k9p .mut{color:var(--muted);font-size:11px;margin:2px 0 6px}
-#k9p .k9t{width:100%;border-collapse:collapse;table-layout:fixed}
-#k9p .k9t th,#k9p .k9t td{border-bottom:1px solid var(--line);padding:4px 3px;vertical-align:top;text-align:left;line-height:1.3;font-size:11px}
-#k9p .k9t th{color:var(--muted);font-weight:500}
-#k9p .k9t .nm{width:92px;font-weight:500}
-#k9p .k9t .ag{width:74px}
-#k9p .k9t .sn{display:block;color:var(--muted);font-size:10px;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#k9p .b{color:var(--up)}#k9p .s{color:var(--down)}
-#k9p td.hot{font-weight:700}#k9p td.b.hot{background:rgba(22,163,74,.12)}#k9p td.s.hot{background:rgba(220,38,38,.12)}
 .closed{display:none!important}
 .phead{display:flex;align-items:center;gap:6px;padding:8px 8px 6px;border-bottom:1px solid var(--line)}
 .phead select{flex:1;min-width:0;height:30px;border:1px solid var(--line);border-radius:6px;background:var(--panel2);padding:0 6px;font-weight:500}
@@ -364,7 +352,6 @@ kbd{font-family:inherit;font-size:11px;border:1px solid var(--line);border-botto
   #wl,#quote{position:absolute;top:0;bottom:0;z-index:20;box-shadow:0 0 28px rgba(0,0,0,.25)}
   #wl{left:0;width:min(290px,86vw)}
   #quote{right:0;width:min(270px,86vw)}
-  #k9p{position:absolute;top:0;bottom:0;right:0;z-index:21;width:min(318px,92vw);box-shadow:0 0 28px rgba(0,0,0,.25)}
 }
 @media (max-width:720px){
   #body{flex-direction:column}
@@ -417,7 +404,6 @@ kbd{font-family:inherit;font-size:11px;border:1px solid var(--line);border-botto
     <button class="chip" data-chip="ichi">일목균형표</button>
     <button class="chip" data-chip="vwap" title="분봉에서만 표시">VWAP</button>
     <button class="chip" id="cmpBtn">비교 종목</button>
-    <button class="chip" data-chip="k9" title="김종철 소장 9가지 핵심 기법 (1일봉 · 최근 3개월)">김종철 9기법</button>
     <span class="vsep"></span>
     <span class="lbl">보조지표</span>
     <button class="chip" data-sub="rsi">RSI</button>
@@ -491,7 +477,6 @@ kbd{font-family:inherit;font-size:11px;border:1px solid var(--line);border-botto
       <div id="toast" role="status"></div>
     </main>
     <aside id="quote" aria-label="시세창"></aside>
-    <aside id="k9p" class="closed" aria-label="김종철 9가지 기법"></aside>
   </div>
 </div>
 <div class="menu" id="folderMenu" hidden>
@@ -685,7 +670,6 @@ const DEF = {
   vwap:{on:true, c:'#e879f9'},
   ichi:{on:false, t:9, k:26, s:52, ct:'#2563eb', ck:'#dc2626', cl:'#a855f7', lag:true},
   legendMin:false,
-  k9:false,
   volma:{on:true, p:20, c:'#94a3b8'},
   scale:'normal', paneW:{main:3.4},
   subs:['rsi','macd'],
@@ -1165,260 +1149,13 @@ function darvasBox(bars, K){
   }
   return last;
 }
-/* ================= 김종철 8가지 핵심 기법 — KJC 판독차트(v1.0.7)의 판정 엔진을 그대로 옮김 =================
-   이평은 단순이동평균(SMA) 5·20·60·120·240 (월봉은 6·12·24·72개월). 피벗은 좌우 w봉 확인 뒤에만 인정 — 미래 데이터를 쓰지 않음 */
-const KJ9 = (function(){
-"use strict";
-function sma(c,p){var o=new Array(c.length).fill(null),s=0;for(var i=0;i<c.length;i++){s+=c[i];if(i>=p)s-=c[i-p];if(i>=p-1)o[i]=s/p;}return o;}
-function pivots(a,w,low){var out=[];
-  for(var i=w;i<a.length-w;i++){if(a[i]==null)continue;var ok=true;
-    for(var k=1;k<=w;k++){var x=a[i-k],y=a[i+k];if(x==null||y==null){ok=false;break;}
-      if(low?(x<a[i]||y<=a[i]):(x>a[i]||y>=a[i])){ok=false;break;}}
-    if(ok)out.push(i);}
-  return out;}
-function confirmed(list,i,w,back){var out=[];for(var k=0;k<list.length;k++){var p=list[k];if(p+w<=i&&(back==null||p>=i-back))out.push(p);}return out;}
-function gc(a,b,i){return i>0&&a[i]!=null&&b[i]!=null&&a[i-1]!=null&&b[i-1]!=null&&a[i-1]<=b[i-1]&&a[i]>b[i];}
-function dc(a,b,i){return i>0&&a[i]!=null&&b[i]!=null&&a[i-1]!=null&&b[i-1]!=null&&a[i-1]>=b[i-1]&&a[i]<b[i];}
-function maxOf(a,s,e){var x=-Infinity;for(var i=Math.max(0,s);i<=e;i++)if(a[i]>x)x=a[i];return x;}
-function minOf(a,s,e){var x=Infinity;for(var i=Math.max(0,s);i<=e;i++)if(a[i]<x)x=a[i];return x;}
-function fmt(x){return x==null||!isFinite(x)?"—":(Math.abs(x)>=1000?x.toFixed(0):x.toFixed(2));}
-function build(bars,P,lab){var c=bars.map(function(b){return b.c;}),m={};P.forEach(function(p){m[p]=sma(c,p);});
-  return {n:bars.length,bars:lab?bars.map(function(b){return {t:lab(b.t)};}):bars,c:c,m:m,P:P};}
-var K9_NAMES=["20선 상방/하방","60선 쌍바닥/쌍봉","60선 상방/하방","인서트 패턴","5·20·60선 5파동","중방 패턴","롱텀 쌍바닥/쌍봉","갈매기 패턴","(9번 기법 · 미확정)"];
-function k9(X){
-  var n=X.n,P=X.P,c=X.c,m=X.m,ev=[];
-  var A5=m[P[0]],A20=m[P[1]],A60=m[P[2]],A120=P.length>4?m[P[3]]:null,A240=m[P[P.length-1]];
-  var nm={a5:P[0],a20:P[1],a60:P[2],a240:P[P.length-1]};
-  var pvc={};function pv(a,key,w){var k=key+"|"+w;if(!pvc[k])pvc[k]={hi:pivots(a,w,false),lo:pivots(a,w,true),w:w};return pvc[k];}
-  function add(i,k,side,tier,name,note){ev.push({i:i,t:X.bars[i].t,k:k,side:side,tier:tier,name:name,note:note||""});}
-  function ok(a,i){return a&&a[i]!=null&&a[i-1]!=null;}
-  function lastCross(a,b,i,dir,back){for(var j=i;j>Math.max(1,i-back);j--){if(dir>0?gc(a,b,j):dc(a,b,j))return j;}return -1;}
-  function stays(a,b,s,e,dir){for(var j=s;j<=e;j++){if(a[j]==null||b[j]==null)return false;if(dir>0?a[j]<=b[j]:a[j]>=b[j])return false;}return true;}
-  function maxC(s,e){return maxOf(c,s,e);} function minC(s,e){return minOf(c,s,e);}
-  /* ①③ 상방(N)/하방(역N): 교차 → 눌림(반등)에서 기준선 지지(저항) → 종가 전고점 돌파(전저점 이탈) */
-  function nPat(L,B,key,lab,w){
-    var q=pv(L,key,w),fired={};
-    for(var i=60;i<n;i++){if(!ok(L,i)||!ok(B,i))continue;
-      [1,-1].forEach(function(d){
-        var g=lastCross(L,B,i,d,250);if(g<0||!stays(L,B,g,i,d))return;
-        var piv=confirmed(d>0?q.lo:q.hi,i,q.w,null).filter(function(k){return k>g;});if(!piv.length)return;
-        var p=piv[piv.length-1],lvl=d>0?maxC(g,p):minC(g,p),fk=d+"|"+g+"|"+p;if(fired[fk])return;
-        /* 같은 파동에서 이미 돌파(이탈)한 수준이면 제외 */
-        if(piv.length>1){var pp=piv[piv.length-2],plv=d>0?maxC(g,pp):minC(g,pp);if(d>0?lvl<=plv:lvl>=plv)return;}
-        if(!(d>0?c[i]>lvl:c[i]<lvl))return;fired[fk]=1;
-        add(i,lab==="20"?1:3,d>0?"buy":"sell","C",d>0?lab+"상방("+lab+"N) 완성":lab+"하방("+lab+"역N) 완성",
-          (d>0?"전고점 ":"전저점 ")+fmt(lvl)+(d>0?" 종가 돌파 · ":" 종가 이탈 · ")+(d>0?"눌림에서 ":"반등에서 ")+"MA"+(lab==="20"?nm.a60:nm.a240)+(d>0?" 지지":" 저항"));});}
-  }
-  nPat(A20,A60,"20","20",5);nPat(A60,A240,"60","60",8);
-  /* ② 60선 쌍바닥/쌍봉 — 쌍봉 완성 [원문·장원]: 60선 M자 뒤 20선이 전저점 이탈 / 쌍바닥은 거울쌍: 60선 W자(B2>B1) 뒤 20선이 전고점 돌파 */
-  (function(){var q6=pv(A60,"60",8),q2=pv(A20,"20",5),doneB={},doneS={};
-    for(var i=60;i<n;i++){if(!ok(A20,i))continue;
-      var Lw=confirmed(q6.lo,i,q6.w,160);
-      if(Lw.length>=2){var b1=Lw[Lw.length-2],b2=Lw[Lw.length-1];
-        if(b2===i-q6.w&&A60[b2]>A60[b1]&&!doneB["w"+b2]){doneB["w"+b2]=1;add(i,2,"buy","A","60선 쌍바닥(W) 형성","두 번째 바닥 "+X.bars[b2].t+"이 첫 바닥보다 높음");}
-        var Hs=confirmed(q2.hi,i,q2.w,null).filter(function(k){return k<b2;});
-        if(A60[b2]>A60[b1]&&Hs.length&&!doneB[b2]){var hv=A20[Hs[Hs.length-1]];
-          if(A20[i]>hv&&A20[i-1]<=hv){doneB[b2]=1;add(i,2,"buy","C","60선 쌍바닥 완성","MA"+nm.a20+"이 전고점 "+fmt(hv)+" 돌파");}}}
-      var Hh=confirmed(q6.hi,i,q6.w,160);
-      if(Hh.length>=2){var t1=Hh[Hh.length-2],t2=Hh[Hh.length-1];
-        if(t2===i-q6.w&&!doneS["m"+t2]){doneS["m"+t2]=1;add(i,2,"sell","A","60선 쌍봉(M) 형성","봉우리 "+X.bars[t1].t+" · "+X.bars[t2].t);}
-        var Ls=confirmed(q2.lo,i,q2.w,null).filter(function(k){return k<t2;});
-        if(Ls.length&&!doneS[t2]){var lv=A20[Ls[Ls.length-1]];
-          if(A20[i]<lv&&A20[i-1]>=lv){doneS[t2]=1;add(i,2,"sell","C","60선 쌍봉 완성","MA"+nm.a20+"이 전저점 "+fmt(lv)+" 이탈");}}}
-    }})();
-  /* ④ 인서트/역인서트: 20·60 교차 순간 두 선 사이에 120 또는 240선 */
-  for(var i=60;i<n;i++){
-    var mids=[A120,A240].filter(function(a){return a&&a[i]!=null;});
-    if(gc(A20,A60,i)&&mids.some(function(a){return A60[i]<a[i]&&a[i]<A20[i];}))add(i,4,"buy","B","인서트 패턴","MA"+nm.a20+" 골든크로스 · 사이에 장기선");
-    if(dc(A20,A60,i)&&mids.some(function(a){return A20[i]<a[i]&&a[i]<A60[i];}))add(i,4,"sell","B","역인서트 패턴","MA"+nm.a20+" 데드크로스 · 사이에 장기선");
-  }
-  /* ⑤ 5파동 (5선/20선/60선, 기준선 20/60/240): 기준선 위에서만 셈, 이탈 시 무효 */
-  function wave(L,B,key,w,lab){var q=pv(L,key,w),seen={};
-    for(var i=60;i<n;i++){if(!ok(L,i)||!ok(B,i))continue;
-      [1,-1].forEach(function(d){var g=lastCross(L,B,i,d,400);if(g<0||!stays(L,B,g,i,d))return;
-        var pk=confirmed(d>0?q.hi:q.lo,i,q.w,null).filter(function(k){return k>g;});
-        var seq=[];pk.forEach(function(k){if(!seq.length||(d>0?L[k]>L[seq[seq.length-1]]:L[k]<L[seq[seq.length-1]]))seq.push(k);});
-        if(seq.length>=1){var v1=L[seq[0]];var key3=lab+d+"3|"+g;
-          if(!seen[key3]&&(d>0?(L[i]>v1&&L[i-1]<=v1):(L[i]<v1&&L[i-1]>=v1))){seen[key3]=1;
-            add(i,5,d>0?"buy":"sell","B",lab+"선 5파동 "+(d>0?"3파 돌파":"3파 이탈"),"1파 "+(d>0?"고점 ":"저점 ")+fmt(v1)+(d>0?" 돌파":" 이탈")+" · 기준 MA"+(lab===String(nm.a5)?nm.a20:lab===String(nm.a20)?nm.a60:nm.a240));}}
-        if(seq.length>=3){var k5=seq[2],key5=lab+d+"5|"+k5;
-          if(!seen[key5]&&i===k5+q.w){seen[key5]=1;
-            add(i,5,d>0?"sell":"buy","A",lab+"선 5파동 "+(d>0?"완성 · 큰 조정 예정":"하락 완성 · 큰 반등 예정"),"5파 "+(d>0?"고점 ":"저점 ")+X.bars[k5].t);}}
-      });}
-  }
-  wave(A5,A20,"5",3,String(nm.a5));wave(A20,A60,"20",5,String(nm.a20));wave(A60,A240,"60",8,String(nm.a60));
-  /* ⑥ 중방 [원문]: 60선이 240선 하향 이탈 → 반드시 반등 → (a) 240 재돌파=상승 전환 / (b) 240 저항=재하락. 거울쌍(상향 돌파 후 되돌림)도 함께 */
-  (function(){var q=pv(A60,"60",8),done={};
-    for(var i=60;i<n;i++){if(!ok(A60,i)||!ok(A240,i))continue;
-      var g=lastCross(A60,A240,i,-1,250);
-      if(g>=0){var lo=confirmed(q.lo,i,q.w,null).filter(function(k){return k>g;});
-        if(lo.length&&gc(A60,A240,i)&&!done["a"+g]){done["a"+g]=1;add(i,6,"buy","B","중방 · 240선 재돌파","MA"+nm.a60+" 반등 후 MA"+nm.a240+" 상향 돌파 = 상승 전환");}
-        var hi=confirmed(q.hi,i,q.w,null).filter(function(k){return lo.length&&k>lo[0];});
-        if(hi.length&&i===hi[0]+q.w&&A60[hi[0]]<A240[hi[0]]&&!done["b"+g]){done["b"+g]=1;add(i,6,"sell","B","중방 · 240선 저항 재하락","MA"+nm.a60+" 반등이 MA"+nm.a240+" 아래에서 꺾임");}}
-      var u=lastCross(A60,A240,i,1,250);
-      if(u>=0){var h2=confirmed(q.hi,i,q.w,null).filter(function(k){return k>u;});
-        if(h2.length&&dc(A60,A240,i)&&!done["c"+u]){done["c"+u]=1;add(i,6,"sell","B","중방(되돌림) · 240선 이탈","거울쌍 해석: 되돌림이 MA"+nm.a240+" 하향 이탈");}
-        var l2=confirmed(q.lo,i,q.w,null).filter(function(k){return h2.length&&k>h2[0];});
-        if(l2.length&&i===l2[0]+q.w&&A60[l2[0]]>A240[l2[0]]&&!done["d"+u]){done["d"+u]=1;add(i,6,"buy","A","중방(되돌림) · 240선 지지","거울쌍 해석: 되돌림이 MA"+nm.a240+" 위에서 재상승");}}
-    }})();
-  /* ⑦ 롱텀 쌍봉 [원문]: Dead → Gold → 전고점 돌파 실패 → Dead(경고) → 전저점 이탈(강력 하방). 쌍바닥은 거울쌍 */
-  (function(){var done={};
-    for(var i=60;i<n;i++){if(!ok(A20,i)||!ok(A60,i))continue;
-      [1,-1].forEach(function(d){
-        /* d=-1 쌍봉: 최근 교차 순서 Dead(d1)→Gold(g)→Dead(d2) */
-        var x2=lastCross(A20,A60,i,d>0?1:-1,200);if(x2<0)return;
-        var g=lastCross(A20,A60,x2-1,d>0?-1:1,200);if(g<0)return;
-        var x1=lastCross(A20,A60,g-1,d>0?1:-1,200);if(x1<0)return;
-        var prevExt=d>0?minC(Math.max(0,x1-60),x1):maxC(Math.max(0,x1-60),x1);
-        var fail=d>0?minC(g,x2)>prevExt:maxC(x1,x2)<maxC(Math.max(0,x1-60),x1);
-        if(!fail)return;
-        var key=d+"|"+x2;
-        if(i===x2&&!done[key+"w"]){done[key+"w"]=1;add(i,7,d>0?"buy":"sell","A",d>0?"롱텀 쌍바닥 · 재 골든크로스":"롱텀 쌍봉 · 재 데드크로스",d>0?"전저점을 지키고 MA"+nm.a60+" 재돌파":"전고점 돌파 실패 후 MA"+nm.a60+" 재이탈");}
-        if(!stays(A20,A60,x2,i,d>0?1:-1))return;
-        var lvl=d>0?maxC(x1,g):minC(x1,g);
-        if(!done[key+"c"]&&(d>0?(c[i]>lvl&&c[i-1]<=lvl):(c[i]<lvl&&c[i-1]>=lvl))){done[key+"c"]=1;
-          add(i,7,d>0?"buy":"sell","C",d>0?"롱텀 쌍바닥 완성":"롱텀 쌍봉 완성",(d>0?"전고점 ":"전저점 ")+fmt(lvl)+(d>0?" 돌파 = 강력 상방":" 이탈 = 강력 하방"));}
-      });}})();
-  /* ⑧ 갈매기 [원문]: 쌍봉처럼 꺾이다 저점이 높아지며 재상승(기준선이 받침). 역갈매기는 거울쌍 */
-  function gull(L,B,key,w,lab){var q=pv(L,key,w),done={};
-    for(var i=60;i<n;i++){if(!ok(L,i)||!ok(B,i))continue;
-      var H=confirmed(q.hi,i,q.w,200),Lo=confirmed(q.lo,i,q.w,200);
-      if(H.length>=2&&Lo.length>=2){var l2=Lo[Lo.length-1],l1=Lo[Lo.length-2],h2=H[H.length-1],h1=H[H.length-2];
-        if(i===l2+q.w&&h1<l1&&l1<h2&&h2<l2&&L[l2]>L[l1]&&L[l2]>=B[l2]*0.99&&!done["b"+l2]){done["b"+l2]=1;add(i,8,"buy","A",lab+"선 갈매기","두 번 꺾였지만 저점이 높아짐 · MA"+(lab===String(nm.a20)?nm.a60:nm.a240)+" 받침");}}
-      if(H.length>=2&&Lo.length>=2){var hh2=H[H.length-1],hh1=H[H.length-2],ll2=Lo[Lo.length-1],ll1=Lo[Lo.length-2];
-        if(i===hh2+q.w&&ll1<hh1&&hh1<ll2&&ll2<hh2&&L[hh2]<L[hh1]&&L[hh2]<=B[hh2]*1.01&&!done["s"+hh2]){done["s"+hh2]=1;add(i,8,"sell","A",lab+"선 역갈매기","반등했지만 고점이 낮아짐 · MA"+(lab===String(nm.a20)?nm.a60:nm.a240)+" 누름");}}
-    }}
-  gull(A20,A60,"20",5,String(nm.a20));gull(A60,A240,"60",8,String(nm.a60));
-  /* 새끼 갈매기형(33혁명 26번): 5일선이 쌍봉처럼 꺾이다 재상승 — 보완 조건 「5상방 · 20선과 60선 위」 (하락은 거울쌍) */
-  (function(){var q=pv(A5,"5",3),done={};
-    for(var i=60;i<n;i++){if(!ok(A5,i)||!ok(A20,i)||!ok(A60,i))continue;
-      var H=confirmed(q.hi,i,q.w,60),Lo=confirmed(q.lo,i,q.w,60);if(H.length<2||Lo.length<2)continue;
-      var l2=Lo[Lo.length-1],l1=Lo[Lo.length-2],h2=H[H.length-1],h1=H[H.length-2];
-      if(i===l2+q.w&&h1<l1&&l1<h2&&h2<l2&&A5[l2]>A5[l1]&&c[i]>A20[i]&&c[i]>A60[i]&&A5[i]>A5[i-1]&&!done["b"+l2]){done["b"+l2]=1;add(i,8,"buy","A","새끼 갈매기(5선)","5선 저점 높아짐 · 5상방 · 20·60선 위");}
-      if(i===h2+q.w&&l1<h1&&h1<l2&&l2<h2&&A5[h2]<A5[h1]&&c[i]<A20[i]&&c[i]<A60[i]&&A5[i]<A5[i-1]&&!done["s"+h2]){done["s"+h2]=1;add(i,8,"sell","A","새끼 역갈매기(5선)","5선 고점 낮아짐 · 5하방 · 20·60선 아래");}
-    }})();
-  ev.sort(function(a,b){return a.i-b.i;});
-  return ev;
-}
-
-/* ⑨ 포캐스팅 20턴·60턴 [장원 확정 2026-12-04]
-   이평선은 매 봉 'p봉 전 종가'가 빠지고 '이번 종가'가 들어옴 → 앞으로 빠질 종가를 보면 꺾이는 시점(턴)을 미리 알 수 있음
-   - 차트: 20선·60선이 실제로 꺾인 봉(직전 3봉 이상 반대 방향 유지 뒤 방향 전환)에 턴 표시
-   - 예상: 지금 종가가 그대로 유지된다고 보면, 몇 봉 뒤 이평선 방향이 바뀌는지 계산 */
-function turns(X){var ev=[],P=X.P;
-  [[P[1],1],[P[2],2]].forEach(function(q){var p=q[0],a=X.m[p];
-    for(var i=4;i<X.n;i++){if(a[i]==null||a[i-4]==null)continue;
-      var d0=a[i]-a[i-1],d1=a[i-1]-a[i-2],d2=a[i-2]-a[i-3],d3=a[i-3]-a[i-4];
-      if(d0>0&&d1<=0&&d2<=0&&d3<=0)ev.push({i:i,t:X.bars[i].t,k:9,side:"buy",tier:"B",name:p+"턴↑",note:"MA"+p+" 하락 → 상승 전환"});
-      if(d0<0&&d1>=0&&d2>=0&&d3>=0)ev.push({i:i,t:X.bars[i].t,k:9,side:"sell",tier:"B",name:p+"턴↓",note:"MA"+p+" 상승 → 하락 전환"});}});
-  return ev;}
-function forecast(X){var i=X.n-1,c=X.c,out=[];
-  [X.P[1],X.P[2]].forEach(function(p){var a=X.m[p];if(a[i]==null||a[i-1]==null||i-p<0){out.push({p:p,na:true});return;}
-    var dir=a[i]>a[i-1]?1:(a[i]<a[i-1]?-1:0),turn=null;
-    for(var j=1;j<=p;j++){var drop=c[i-p+j];if(drop==null)break;var nd=c[i]>drop?1:(c[i]<drop?-1:0);if(nd!==0&&nd!==dir){turn={j:j,to:nd,drop:drop};break;}}
-    /* 지금 방향이 바뀌려면 넘어야(밑돌아야) 할 가격 = 다음 봉에 빠질 종가 */
-    out.push({p:p,dir:dir,turn:turn,next:c[i-p+1]});});
-  return out;}
-function all9(X){return k9(X).concat(turns(X)).sort(function(a,b){return a.i-b.i;});}
-var NAMES9=["20선 상방/하방","60TT (60선 쌍바닥/쌍봉)","60선 상방/하방","인서트 패턴","5파동","60중방","롱텀 쌍봉·쌍바닥","갈매기 패턴","포캐스팅 20턴·60턴"];
-return {build:build,k9:k9,all9:all9,forecast:forecast,NAMES9:NAMES9};
-})();
-
-/* ===== 김종철 9기법 — 화면 연결 (버튼으로 켜고 끔) [장원 2026-12-04: 1일봉 기준 · 최근 3개월 신호만 표시] ===== */
-const K9TF = {D:'1일'};
-/* 표시 시작 시각 = 마지막 봉 날짜에서 3개월 전 */
-const k9From = r => { const d = new Date(r.lastT); d.setMonth(d.getMonth() - 3); return d.getTime(); };
-const K9C = ['①','②','③','④','⑤','⑥','⑦','⑧','⑨'];
-const k9Cache = {};
-const k9Lab = intra => t => { const d = new Date(t), z = x => String(x).padStart(2, '0'); return intra ? `${z(d.getMonth() + 1)}/${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}` : `${String(d.getFullYear()).slice(2)}.${z(d.getMonth() + 1)}.${z(d.getDate())}`; };
-/* 계산에 쓰는 봉: 아직 끝나지 않은 실시간 임시 봉(마지막 봉)은 뺌 */
-function k9Bars(T, tf){
-  if (!T) return [];
-  if (tf === '30'){ const b = seriesFor(T, '30').bars || []; return b.length && b[b.length - 1].live ? b.slice(0, -1) : b; }
-  const d = dailyOf(T); if (!d || !d.length) return [];
-  const dc = d[d.length - 1].live ? d.slice(0, -1) : d;
-  return tf === 'D' ? dc : aggregate(dc, tf);
-}
-function k9Run(sym, tf){
-  const T = tickers[sym], bars = k9Bars(T, tf);
-  if (bars.length < 30) return null;
-  const key = [sym, tf, bars.length, bars[bars.length - 1].t, bars[bars.length - 1].c].join('|');
-  if (k9Cache[tf] && k9Cache[tf].key === key) return k9Cache[tf];
-  let r;
-  try {
-    const X = KJ9.build(bars, tf === 'M' ? [6, 12, 24, 72] : [5, 20, 60, 120, 240], k9Lab(tf === '30'));
-    r = {key, n:bars.length, ev:KJ9.all9(X), fc:KJ9.forecast(X), P:X.P, ts:bars.map(b => b.t), lastT:bars[bars.length - 1].t};
-  } catch(e){ r = {key, err:String(e && e.message || e)}; }
-  k9Cache[tf] = r; return r;
-}
-function k9ForChart(){
-  if (!S.k9 || !K9TF[S.tf] || !R.n) return null;
-  const r = k9Run(S.sym, S.tf); if (!r || r.err) return null;
-  const from = k9From(r), by = {}; r.ev.forEach(e => { if (e.i < R.n && r.ts[e.i] >= from) (by[e.i] = by[e.i] || []).push(e); });
-  return by;
-}
-function drawK9(g, i0, i1){
-  if (!R.k9) return;
-  const placed = [];
-  ctx.font = `600 10px ${FONT}`; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
-  for (let i = Math.max(0, Math.floor(i0)); i <= Math.min(R.n - 1, Math.ceil(i1)); i++){
-    const es = R.k9[i]; if (!es) continue;
-    const b = R.raw[i], x = xOf(i, g);
-    [['buy', 1], ['sell', -1]].forEach(([side, d]) => {
-      let y = side === 'buy' ? yP(b.l) + 7 : yP(b.h) - 7 - 15;
-      es.filter(e => e.side === side).forEach(e => {
-        const t = K9C[e.k - 1] + ' ' + e.name, w = ctx.measureText(t).width + 8, h = 15;
-        const lx = Math.max(2, Math.min(g.pw - w - 2, x - w / 2));
-        for (let k = 0; k < 8; k++){ if (!placed.some(P => lx < P[0] + P[2] + 2 && lx + w + 2 > P[0] && y < P[1] + P[3] + 2 && y + h + 2 > P[1])) break; y += d * (h + 2); }
-        placed.push([lx, y, w, h]);
-        const col = side === 'buy' ? C.up : C.down;
-        ctx.fillStyle = C.panel; ctx.strokeStyle = col; ctx.lineWidth = 1;
-        ctx.beginPath(); ctx.roundRect ? ctx.roundRect(lx + 0.5, y + 0.5, w, h, 3) : ctx.rect(lx + 0.5, y + 0.5, w, h); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = col; ctx.fillText(t, lx + 4, y + h / 2 + 1);
-        y += d * (h + 2);
-      });
-    });
-  }
-}
-function k9Legend(i){
-  const es = R.k9 && R.k9[i]; if (!es) return '';
-  return es.map(e => `<span class="tag" style="color:${e.side === 'buy' ? 'var(--up)' : 'var(--down)'}" title="${esc(e.note)}">${K9C[e.k - 1]} ${esc(e.name)}${e.note ? ' · ' + esc(e.note) : ''}</span>`).join('');
-}
-function renderK9(){
-  const el = $('#k9p'); if (!el) return;
-  el.classList.toggle('closed', !S.k9);
-  if (!S.k9) return;
-  const r = k9Run(S.sym, 'D'), key = S.sym + '|' + (r ? r.key : '-');
-  if (el.dataset.key === key) return; el.dataset.key = key;
-  let h = `<div class="k9h"><h3>김종철 9가지 기법 · 1일</h3><button class="icon" id="k9Close" aria-label="9기법 닫기">×</button></div>`;
-  if (!r || r.err){ el.innerHTML = h + `<p class="mut">${esc(S.sym || '')} 일봉 데이터가 부족해 판정할 수 없습니다.</p>`; return; }
-  const from = k9From(r), ev = r.ev.filter(e => r.ts[e.i] >= from), fd = k9Lab(false)(from);
-  h += `<p class="mut">${esc(S.sym || '')} · 최근 3개월(${fd} 이후) 일봉 신호 · ▲ 상승(매수) ▼ 하락(매도)</p>
-    <table class="k9t"><thead><tr><th class="nm">기법</th><th>최근 신호</th><th class="ag">날짜 · 몇 봉 전</th></tr></thead><tbody>`;
-  KJ9.NAMES9.forEach((nm, k) => {
-    let L = null, c = 0; ev.forEach(e => { if (e.k === k + 1){ L = e; c++; } });
-    h += `<tr><td class="nm">${K9C[k]} ${esc(nm)}</td>`;
-    if (!L){ h += `<td class="mut" colspan="2">3개월 안 신호 없음</td></tr>`; return; }
-    const ago = r.n - 1 - L.i, cls = (L.side === 'buy' ? 'b' : 's') + (ago <= 5 ? ' hot' : '');
-    h += `<td class="${cls}" title="${esc(L.note || '')}">${L.side === 'buy' ? '▲' : '▼'} ${esc(L.name)}${c > 1 ? ` <span class="sn" style="display:inline">외 ${c - 1}회</span>` : ''}</td><td class="ag">${esc(L.t)}<br><span class="sn" style="display:inline">${ago}봉 전</span></td></tr>`;
-  });
-  h += `</tbody></table><h3 style="margin-top:12px">⑨ 앞으로의 턴 예상 · 1일</h3><p class="mut">지금 종가가 그대로 유지된다고 볼 때, 빠져나갈 옛 종가와 비교해 이평선이 꺾이는 시점</p><table class="k9t fc"><tbody><tr>`;
-  r.fc.forEach(f => {
-    if (f.na){ h += `<td class="mut">—</td>`; return; }
-    const now = f.dir > 0 ? '상승 중' : f.dir < 0 ? '하락 중' : '보합';
-    const nx = f.turn ? `<b class="${f.turn.to > 0 ? 'b' : 's'}">${f.turn.j}봉 뒤 ${f.turn.to > 0 ? '상승' : '하락'} 전환</b>` : `<span class="mut">${f.p}봉 안 전환 없음</span>`;
-    h += `<td title="다음 봉에 빠질 종가 ${fp(f.next)} — 종가가 이보다 ${f.dir >= 0 ? '낮으면' : '높으면'} 바로 꺾임">${f.p}선 ${now}<br>${nx}</td>`;
-  });
-  h += `</tr></tbody></table><p class="mut">이평선: 단순이동평균 5·20·60·120·240 · 진행 중인 실시간 봉은 계산에서 뺌 · 차트 이름표는 1일 봉에서 최근 3개월만 표시 · 투자 권유가 아닌 기법 판정 참고용</p>`;
-  el.innerHTML = h;
-}
 function rebuild(){
   const T = tickers[S.sym];
   const {bars:full, err} = seriesFor(T, S.tf);
   let bars = full;
   if (replay.on && full.length > 2){ replay.idx = clamp(replay.idx, 1, full.length - 1); bars = full.slice(0, replay.idx + 1); }
   R = {raw:bars, full, n:bars.length, err};
-  if (!bars.length){ renderK9(); return; }
+  if (!bars.length) return;
   const closes = bars.map(b => b.c);
   R.disp = S.type === 'ha' ? heikin(bars) : bars;
   R.closes = closes;
@@ -1443,7 +1180,6 @@ function rebuild(){
   });
   const n = bars.length, src = full.length > 1 ? full : bars;
   R.avg = src.length > 1 ? (src[src.length - 1].t - src[0].t) / (src.length - 1) : 86400000;
-  R.k9 = k9ForChart(); renderK9();
 }
 
 /* ================= geometry ================= */
@@ -1938,7 +1674,6 @@ function draw(){
     ctx.font = `600 11px ${FONT}`; ctx.textAlign = 'right'; ctx.textBaseline = 'bottom'; ctx.fillStyle = c;
     ctx.fillText(t, g.pw - 6, y - 2);
   });
-  drawK9(g, i0, i1);
   /* events (직접 넣은 것 + 자동으로 받은 실적 발표일) */
   evList(S.sym).forEach(ev => {
     const x = xOf(timeToIdx(ev.t), g); if (x < -10 || x > g.pw + 10) return;
@@ -2168,7 +1903,6 @@ function renderLegend(i, cmpS, first){
   const inSpan = ev => { if (S.tf !== 'MM') return periodKey(ev.t, isIntra() ? 'D' : S.tf) === pk; const a = new Date(b.t), z = new Date(b.t2 || b.t); return ev.t >= new Date(a.getFullYear(), a.getMonth(), 1).getTime() && ev.t < new Date(z.getFullYear(), z.getMonth() + 1, 1).getTime(); };
   evList(S.sym).forEach(ev => { if (inSpan(ev)) h += `<span class="tag" style="color:${EV_COL[ev.k]}">${ev.k === 'E' ? '실적' : ev.k === 'D' ? '배당' : '메모'}${ev.note ? ' ' + esc(ev.note) : ''}</span>`; });
   if (isIntra()){ const ss = SESS[sessOf(b.t)]; h += `<span class="tag" style="color:${ss.c}">${ss.n}</span>`; }
-  h += k9Legend(i);
   h += `</div><div class="row"><span>${S.tf === 'MM' && b.mc > 1 ? `${fmtFull(b.t)}~${fmtFull(b.t2)} (${b.mc}개월)` : fmtFull(b.t)}</span><span>시 <b>${fp(b.o)}</b></span><span>고 <b>${fp(b.h)}</b></span><span>저 <b>${fp(b.l)}</b></span><span>종 <b style="color:${col}">${fp(b.c)}</b></span><span style="color:${col}">${sgn(chg)}${fp(chg, b.c)} (${sgn(pct)}${pct.toFixed(2)}%)</span>`;
   if (S.vol) h += `<span class="opt">거래량 <b>${fv(b.v)}</b>${R.volma && R.volma[i] ? ` (평균의 ${(b.v / R.volma[i] * 100).toFixed(0)}%)` : ''}</span>`;
   if (S.legendMin){ legendEl.innerHTML = h + `</div>`; return; }
@@ -2560,7 +2294,7 @@ function syncBar(){
   $('#typeSel').value = S.type;
   $('#symBtn').textContent = S.sym ? `${S.sym}${NAMES[S.sym] ? ' · ' + NAMES[S.sym] : ''}` : '종목 찾기';
   $('#maSetSeg').innerHTML = MASETS.map(([k, n, t]) => `<button data-maset="${k}" class="${S.maOn && S.maSet === k ? 'on' : ''}" title="${t}">${n}</button>`).join('');
-  const chips = {vol:S.vol, ma:S.maOn, bb:S.bb.on, vp:S.vp.on, vwap:S.vwap.on, ichi:S.ichi.on, k9:S.k9};
+  const chips = {vol:S.vol, ma:S.maOn, bb:S.bb.on, vp:S.vp.on, vwap:S.vwap.on, ichi:S.ichi.on};
   document.querySelectorAll('[data-chip]').forEach(b => b.classList.toggle('on', !!chips[b.dataset.chip]));
   document.querySelectorAll('[data-sub]').forEach(b => b.classList.toggle('on', S.subs.includes(b.dataset.sub)));
   $('#cmpBtn').classList.toggle('on', S.cmp.length > 0);
@@ -2602,7 +2336,7 @@ $('#indbar').addEventListener('click', e => {
   if (c){
     const k = c.dataset.chip;
     if (k === 'vol') S.vol = !S.vol; else if (k === 'ma') S.maOn = !S.maOn; else if (k === 'bb') S.bb.on = !S.bb.on;
-    else if (k === 'vp') S.vp.on = !S.vp.on; else if (k === 'ichi') S.ichi.on = !S.ichi.on; else if (k === 'k9') S.k9 = !S.k9; else if (k === 'vwap'){ S.vwap.on = !S.vwap.on; if (S.vwap.on && !isIntra()) toast('VWAP은 30분·1시간 차트에서 그려집니다.'); }
+    else if (k === 'vp') S.vp.on = !S.vp.on; else if (k === 'ichi') S.ichi.on = !S.ichi.on; else if (k === 'vwap'){ S.vwap.on = !S.vwap.on; if (S.vwap.on && !isIntra()) toast('VWAP은 30분·1시간 차트에서 그려집니다.'); }
   } else if (sb){
     const k = sb.dataset.sub;
     if (S.subs.includes(k)) S.subs = S.subs.filter(x => x !== k);
@@ -2701,7 +2435,6 @@ function togglePanel(id, force){
 $('#wlBtn').addEventListener('click', () => togglePanel('#wl'));
 $('#wlClose').addEventListener('click', () => togglePanel('#wl', false));
 $('#quoteBtn').addEventListener('click', () => togglePanel('#quote'));
-$('#k9p').addEventListener('click', e => { if (e.target.closest('#k9Close')){ S.k9 = false; saveSettings(); rebuild(); syncBar(); inv(); } });
 
 /* ================= watchlist ================= */
 const curFolder = () => folders.find(f => f.id === S.folder) || folders[0];
