@@ -1126,6 +1126,27 @@ function computeSub(id, bars, closes){
   }
   return null;
 }
+/* 천기누설 차트와 같은 박스(Darvas, 3일 확정) — 일봉에서 지금 유효한 박스 1개. 실시간 임시 캔들은 빼고 계산 */
+function darvasBox(bars, K){
+  const b = bars.filter(x => !x.live);
+  let last = null, st = 'top', T = 0, ti = -1, B = 0, bi = -1;
+  for (let i = 0; i < b.length; i++){
+    const x = b[i];
+    if (st === 'top'){
+      if (ti < 0 || x.h > T){ T = x.h; ti = i; continue; }
+      if (i - ti >= K){
+        st = 'bot'; B = Infinity; bi = -1;
+        for (let j = ti + 1; j <= i; j++) if (b[j].l < B){ B = b[j].l; bi = j; }
+        if (i - bi >= K){ last = {top:T, bottom:B}; st = 'top'; ti = -1; }
+      }
+    } else {
+      if (x.l < B){ B = x.l; bi = i; }
+      if (i - bi >= K){ last = {top:T, bottom:B}; st = 'top'; ti = -1; continue; }
+      if (x.h > T){ st = 'top'; T = x.h; ti = i; }
+    }
+  }
+  return last;
+}
 function rebuild(){
   const T = tickers[S.sym];
   const {bars:full, err} = seriesFor(T, S.tf);
@@ -1136,6 +1157,7 @@ function rebuild(){
   const closes = bars.map(b => b.c);
   R.disp = S.type === 'ha' ? heikin(bars) : bars;
   R.closes = closes;
+  R.box = S.tf === 'D' ? darvasBox(bars, 3) : null;
   R.ma = S.ma.map(m => (S.maOn && m.on) ? (m.t === 'SMA' ? smaOf : emaOf)(closes, clamp(m.p | 0, 1, 1000)) : null);
   R.bb = S.bb.on ? bollinger(closes, clamp(S.bb.p | 0, 2, 500), +S.bb.k || 2) : null;
   R.vwap = S.vwap.on && isIntra() ? vwapOf(bars) : null;
@@ -1642,6 +1664,14 @@ function draw(){
   const lastCol = last.c >= last.o ? C.up : C.down, ly = Math.round(yP(last.c)) + 0.5;
   ctx.strokeStyle = lastCol; ctx.setLineDash([2, 3]); ctx.lineWidth = 1;
   ctx.beginPath(); ctx.moveTo(0, ly); ctx.lineTo(g.pw, ly); ctx.stroke(); ctx.setLineDash([]);
+  /* 박스 상단·하단 (천기누설 차트와 같은 점선·색) */
+  if (R.box) [[R.box.top, '#16a34a', '박스 상단'], [R.box.bottom, '#dc2626', '박스 하단']].forEach(([v, c, t]) => {
+    const y = Math.round(yP(v)) + 0.5; if (y <= M.top || y >= M.top + M.h) return;
+    ctx.strokeStyle = c; ctx.lineWidth = 1; ctx.setLineDash([6, 4]);
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(g.pw, y); ctx.stroke(); ctx.setLineDash([]);
+    ctx.font = `600 11px ${FONT}`; ctx.textAlign = 'right'; ctx.textBaseline = 'bottom'; ctx.fillStyle = c;
+    ctx.fillText(t, g.pw - 6, y - 2);
+  });
   /* events (직접 넣은 것 + 자동으로 받은 실적 발표일) */
   evList(S.sym).forEach(ev => {
     const x = xOf(timeToIdx(ev.t), g); if (x < -10 || x > g.pw + 10) return;
@@ -1680,6 +1710,7 @@ function draw(){
   const pushTag = (v, c) => { if (v == null) return; const y = yP(v); if (y > M.top && y < M.top + M.h) tags.push({y, t:fmtAxis(v, last.c), c}); };
   R.ma.forEach((a, k) => { if (a) pushTag(a[n - 1], S.ma[k].c); });
   if (R.vwap) pushTag(R.vwap[n - 1], S.vwap.c);
+  if (R.box){ pushTag(R.box.top, '#16a34a'); pushTag(R.box.bottom, '#dc2626'); }
   cmpS.forEach(c => { if (c) pushTag(c.arr[n - 1], c.c); });
   tags.sort((p, q) => p.y - q.y);
   for (let k = 1; k < tags.length; k++) if (tags[k].y < tags[k - 1].y + 17) tags[k].y = tags[k - 1].y + 17;
