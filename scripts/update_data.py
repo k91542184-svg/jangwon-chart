@@ -1,7 +1,7 @@
 """장 마감 후 차트 데이터 갱신 스크립트 (GitHub Actions에서 실행)
 
 config.json 의 폴더에 들어 있는 종목을 yfinance로 받아 data/ 폴더에 저장합니다.
-- data/daily/<종목>.json : 일봉 (주식 분할 반영 가격, 기본 10년치를 매번 통째로 다시 받음)
+- data/daily/<종목>.json : 일봉 (주식 분할 반영 가격, daily_start(2000-01-01)부터 매번 통째로 다시 받음)
 - data/m30/<종목>.json   : 30분봉 (yfinance는 최근 60일만 주므로 기존 파일에 이어 붙여 기간을 늘려 감)
 - data/meta.json         : 마지막 갱신 시각, 종목별 마지막 날짜, 실패한 종목
 """
@@ -18,6 +18,7 @@ DATA = ROOT / "data"
 cfg = json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
 symbols = sorted({s.strip().upper() for f in cfg.get("folders", []) for s in f.get("symbols", []) if s and s.strip()})
 DAILY_PERIOD = cfg.get("daily_period", "10y")
+DAILY_START = (cfg.get("daily_start") or "").strip()  # 있으면 이 날짜부터 받음 (없으면 daily_period)
 WANT_M30 = bool(cfg.get("intraday_30m", True))
 MAX_M30 = int(cfg.get("max_30m_bars", 5000))
 
@@ -96,7 +97,7 @@ ok = 0
 for sym in targets:
     entry = dict(old_meta.get("symbols", {}).get(sym, {}))
     try:
-        d = history(sym, period=DAILY_PERIOD, interval="1d")
+        d = history(sym, start=DAILY_START, interval="1d") if DAILY_START else history(sym, period=DAILY_PERIOD, interval="1d")
         if d is None:
             raise ValueError("데이터가 비어 있습니다 (종목 코드 확인)")
         rows = to_rows(d, "%Y-%m-%d")

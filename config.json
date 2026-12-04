@@ -1,6 +1,7 @@
 {
   "_설명": "folders의 종목이 매일 자동으로 갱신됩니다. 종목을 추가·삭제한 뒤 저장(Commit)하면 몇 분 안에 데이터가 받아집니다.",
   "daily_period": "10y",
+  "daily_start": "2000-01-01",
   "intraday_30m": true,
   "max_30m_bars": 5000,
   "folders": [
