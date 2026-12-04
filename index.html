@@ -418,6 +418,7 @@ kbd{font-family:inherit;font-size:11px;border:1px solid var(--line);border-botto
     <button class="chip" data-chip="vwap" title="분봉에서만 표시">VWAP</button>
     <button class="chip" id="cmpBtn">비교 종목</button>
     <button class="chip" data-chip="dbl" title="1일 봉 위에 월봉 몸통(월 시가~월 종가)을 박스로 표시 — 월양봉 녹색 / 월음봉 붉은색">더블차트</button>
+    <button class="chip" data-chip="dblsyn" title="더블차트에서 연속된 같은 색 월봉을 하나로 합쳐 표시 (1일 봉)">합성월봉</button>
     <button class="chip" data-chip="kj" title="직접 넣은 김종철 기법 보기 (차트 봉을 오른쪽 클릭해서 넣기)">김종철 기법</button>
     <span class="vsep"></span>
     <span class="lbl">보조지표</span>
@@ -698,6 +699,7 @@ const DEF = {
   vwap:{on:true, c:'#e879f9'},
   kj:false,
   dbl:true,
+  dblSyn:false,
   ichi:{on:false, t:9, k:26, s:52, ct:'#2563eb', ck:'#dc2626', cl:'#a855f7', lag:true},
   legendMin:false,
   volma:{on:true, p:20, c:'#94a3b8'},
@@ -1723,23 +1725,27 @@ function draw(){
   const dblBoxes = [];
   const DBL_UP = '#16a34a', DBL_DN = '#dc2626', DBL_UP_F = 'rgba(22,163,74,.20)', DBL_DN_F = 'rgba(220,38,38,.20)';
   if (S.dbl && S.tf === 'D'){
-    const mk = t => { const d = new Date(t); return d.getFullYear() * 12 + d.getMonth(); };
-    const a = Math.max(0, Math.floor(i0)), z = Math.min(n - 1, Math.ceil(i1));
-    let i = a;
-    while (i <= z){
-      const k = mk(raw[i].t); let s = i, e = i;
-      while (s - 1 >= 0 && mk(raw[s - 1].t) === k) s--;
-      while (e + 1 < n && mk(raw[e + 1].t) === k) e++;
-      const mo = raw[s].o, mc = raw[e].c, up = mc >= mo;
+    /* 월 목록(전체 데이터 기준): s·e = 그 달 첫·마지막 봉 번호 */
+    if (R._dblM !== raw){
+      const mk = t => { const d = new Date(t); return d.getFullYear() * 12 + d.getMonth(); }, ms = [];
+      for (let i = 0; i < n; ){ const k = mk(raw[i].t); let e = i; while (e + 1 < n && mk(raw[e + 1].t) === k) e++; ms.push({s:i, e, o:raw[i].o, c:raw[e].c, up:raw[e].c >= raw[i].o}); i = e + 1; }
+      /* 합성월봉 [장원 2026-12-04]: 연속된 같은 색(양봉·음봉) 달을 하나로 합침 — 시가=첫 달 시가, 종가=마지막 달 종가 (봉 주기 '합성월봉'과 같은 규칙) */
+      const runs = [];
+      ms.forEach(m => { const r = runs[runs.length - 1]; if (r && r.up === m.up){ r.e = m.e; r.c = m.c; r.mc++; } else runs.push({s:m.s, e:m.e, o:m.o, c:m.c, up:m.up, mc:1}); });
+      R._dblM = raw; R._dblMs = ms; R._dblRuns = runs;
+    }
+    const list = S.dblSyn ? R._dblRuns : R._dblMs;
+    list.forEach(m => {
+      if (m.e < i0 - 1 || m.s > i1 + 1) return;
+      const {s, e} = m, mo = m.o, mc = m.c, up = m.up;
       const y1 = yP(Math.max(mo, mc)), y2 = yP(Math.min(mo, mc)), x = xOf(s, g) - bw / 2, w = (e - s + 1) * bw, h = Math.max(1, y2 - y1);
-      /* 마우스 올렸을 때 보일 그 달 등락률 = 전월 종가 대비 이번 달 종가 (전월 데이터가 없으면 월 시가 대비) [장원 2026-12-04] */
+      /* 마우스 올렸을 때 보일 등락률 = 직전 달 종가 대비 이번 달(합성은 구간 마지막 달) 종가 (직전 데이터가 없으면 시가 대비) [장원 2026-12-04] */
       const pc = s > 0 ? raw[s - 1].c : mo;
-      dblBoxes.push({x, y1, w, h, t:raw[s].t, pct:(mc - pc) / pc * 100, up:mc >= pc, mo, mc, pc, hasPrev:s > 0});
+      dblBoxes.push({x, y1, w, h, t:raw[s].t, t2:raw[e].t, cnt:m.mc || 1, pct:(mc - pc) / pc * 100, up:mc >= pc, mo, mc, pc, hasPrev:s > 0});
       /* [장원 2026-12-04] 색 변경: 상승 녹색 / 하락 붉은색 (원래 KJC 색: 상승 rgba(235,70,70,.20)·#E03131 / 하락 rgba(60,110,235,.20)·#1C6FD8) */
       ctx.fillStyle = up ? DBL_UP_F : DBL_DN_F; ctx.fillRect(x, y1, w, h);
       ctx.strokeStyle = up ? DBL_UP : DBL_DN; ctx.globalAlpha = .35; ctx.lineWidth = 1; ctx.strokeRect(x + .5, y1 + .5, w - 1, Math.max(1, h - 1)); ctx.globalAlpha = 1;
-      i = e + 1;
-    }
+    });
   }
   const vp = S.vp.on ? volumeProfile(raw, Math.max(0, i0), Math.min(n - 1, i1), clamp(S.vp.rows | 0, 6, 80), clamp(+S.vp.va || 70, 10, 100)) : null;
   R.vp = vp;
@@ -1838,9 +1844,9 @@ function draw(){
   if (crossOn && dblBoxes.length && !act){
     const B = dblBoxes.find(b => cp.x >= b.x && cp.x <= b.x + b.w && cp.y >= b.y1 - 2 && cp.y <= b.y1 + b.h + 2);
     if (B){
-      const d = new Date(B.t), col = B.up ? DBL_UP : DBL_DN;
-      const l1 = `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')} 월봉  ${B.pct >= 0 ? '+' : ''}${B.pct.toFixed(2)}%`;
-      const l2 = `${B.hasPrev ? '전월 종가 ' + fp(B.pc) + ' → ' : '월 시가 ' + fp(B.mo) + ' → '}종가 ${fp(B.mc)}`;
+      const col = B.up ? DBL_UP : DBL_DN, ym = t => { const d = new Date(t); return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}`; };
+      const l1 = `${B.cnt > 1 ? `${ym(B.t)}~${ym(B.t2)} 합성월봉(${B.cnt}개월)` : ym(B.t) + ' 월봉'}  ${B.pct >= 0 ? '+' : ''}${B.pct.toFixed(2)}%`;
+      const l2 = `${B.hasPrev ? (B.cnt > 1 ? '직전 달 종가 ' : '전월 종가 ') + fp(B.pc) + ' → ' : (B.cnt > 1 ? '시가 ' : '월 시가 ') + fp(B.mo) + ' → '}종가 ${fp(B.mc)}`;
       ctx.font = `600 12px ${FONT}`; const w1 = ctx.measureText(l1).width;
       ctx.font = `11px ${FONT}`; const w2 = ctx.measureText(l2).width;
       const bw2 = Math.max(w1, w2) + 14, bh = 38;
@@ -2483,7 +2489,7 @@ function syncBar(){
   $('#typeSel').value = S.type;
   $('#symBtn').textContent = S.sym ? `${S.sym}${NAMES[S.sym] ? ' · ' + NAMES[S.sym] : ''}` : '종목 찾기';
   $('#maSetSeg').innerHTML = MASETS.map(([k, n, t]) => `<button data-maset="${k}" class="${S.maOn && S.maSet === k ? 'on' : ''}" title="${t}">${n}</button>`).join('');
-  const chips = {vol:S.vol, ma:S.maOn, bb:S.bb.on, vp:S.vp.on, vwap:S.vwap.on, ichi:S.ichi.on, kj:S.kj, dbl:S.dbl};
+  const chips = {vol:S.vol, ma:S.maOn, bb:S.bb.on, vp:S.vp.on, vwap:S.vwap.on, ichi:S.ichi.on, kj:S.kj, dbl:S.dbl, dblsyn:S.dbl && S.dblSyn};
   document.querySelectorAll('[data-chip]').forEach(b => b.classList.toggle('on', !!chips[b.dataset.chip]));
   document.querySelectorAll('[data-sub]').forEach(b => b.classList.toggle('on', S.subs.includes(b.dataset.sub)));
   $('#cmpBtn').classList.toggle('on', S.cmp.length > 0);
@@ -2525,7 +2531,7 @@ $('#indbar').addEventListener('click', e => {
   if (c){
     const k = c.dataset.chip;
     if (k === 'vol') S.vol = !S.vol; else if (k === 'ma') S.maOn = !S.maOn; else if (k === 'bb') S.bb.on = !S.bb.on;
-    else if (k === 'vp') S.vp.on = !S.vp.on; else if (k === 'ichi') S.ichi.on = !S.ichi.on; else if (k === 'kj') S.kj = !S.kj; else if (k === 'dbl'){ S.dbl = !S.dbl; if (S.dbl && S.tf !== 'D') toast('더블차트는 1일 차트에서 그려집니다.'); } else if (k === 'vwap'){ S.vwap.on = !S.vwap.on; if (S.vwap.on && !isIntra()) toast('VWAP은 30분·1시간 차트에서 그려집니다.'); }
+    else if (k === 'vp') S.vp.on = !S.vp.on; else if (k === 'ichi') S.ichi.on = !S.ichi.on; else if (k === 'kj') S.kj = !S.kj; else if (k === 'dblsyn'){ S.dblSyn = !(S.dbl && S.dblSyn); if (S.dblSyn) S.dbl = true; if (S.dblSyn && S.tf !== 'D') toast('합성월봉 더블차트는 1일 차트에서 그려집니다.'); } else if (k === 'dbl'){ S.dbl = !S.dbl; if (S.dbl && S.tf !== 'D') toast('더블차트는 1일 차트에서 그려집니다.'); } else if (k === 'vwap'){ S.vwap.on = !S.vwap.on; if (S.vwap.on && !isIntra()) toast('VWAP은 30분·1시간 차트에서 그려집니다.'); }
   } else if (sb){
     const k = sb.dataset.sub;
     if (S.subs.includes(k)) S.subs = S.subs.filter(x => x !== k);
