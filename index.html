@@ -331,6 +331,7 @@ kbd{font-family:inherit;font-size:11px;border:1px solid var(--line);border-botto
 #list li.drag{opacity:.4}
 #list li.over{box-shadow:inset 0 2px 0 var(--accent)}
 .bell{color:#d33d43;font-size:11px;margin-left:4px}
+.wmk{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:1px;background:transparent}
 .prog{height:6px;border-radius:3px;background:var(--grid);overflow:hidden;margin:8px 0}
 .prog i{display:block;height:100%;background:var(--accent);width:0;transition:width .3s}
 .plog{max-height:240px;overflow:auto;font-size:12.5px;margin-top:6px;font-variant-numeric:tabular-nums}
@@ -720,6 +721,12 @@ const symColorHex = s => { const v = symColors[s]; if (HEXRE.test(v)) return v; 
 let myColors = LS.get('jwc2.mycolors', []);
 myColors = Array.isArray(myColors) ? myColors.filter(c => HEXRE.test(c)).map(c => c.toLowerCase()).slice(0, 5) : [];
 const saveMyColors = () => LS.set('jwc2.mycolors', myColors);
+/* 관심 표시: 티커 앞 색 점 (우클릭 메뉴, 글자 색과 별도) */
+const MARKCOL = [['#e5484d','빨강'], ['#f28a25','주황'], ['#f6c42c','노랑'], ['#2fb36b','초록'], ['#3b82f6','파랑'], ['#a855f7','보라']];
+let symMarks = LS.get('jwc2.symmarks', {});
+if (!symMarks || typeof symMarks !== 'object' || Array.isArray(symMarks)) symMarks = {};
+for (const k in symMarks) if (!HEXRE.test(symMarks[k])) delete symMarks[k];
+const saveSymMarks = () => LS.set('jwc2.symmarks', symMarks);
 let drawings = LS.get('jwc2.draw', {});
 const saveDrawings = () => LS.set('jwc2.draw', drawings);
 /* 그리기 스타일: 도구별 기본값, 즐겨찾기, 최근 색 */
@@ -2431,7 +2438,7 @@ function renderList(){
   $('#list').innerHTML = syms.length ? syms.map(s => {
     const q = quoteOf(s), col = q ? (q.chg >= 0 ? 'var(--up)' : 'var(--down)') : '';
     const stale = q && dayKey(q.last.t) < newest;
-    return `<li class="${s === S.sym ? 'on' : ''}" data-li="${esc(s)}"${S.sort === 'manual' ? ' draggable="true"' : ''}><button class="wr" data-sym="${esc(s)}"><span class="ws" style="${q ? `color:${col};` : ''}${symColorHex(s) ? `color:${symColorHex(s)}!important` : ''}">${esc(s)}${hits.has(s) ? '<span class="bell" title="알림선 도달">●</span>' : ''}</span>${spark(s)}<span class="wp" style="color:${col}">${q ? fp(q.last.c) : '–'}</span><span class="wn">${esc(NAMES[s] || '')}${q ? ` <span class="wd${stale ? ' stale' : ''}" title="${stale ? '다른 종목보다 오래된 데이터' : '마지막 데이터 날짜'}">${fmtShort(q.last.t).slice(3)}</span>` : ''}</span><span class="wc${q ? '' : ' none'}" style="color:${col}">${q ? `${sgn(q.pct)}${q.pct.toFixed(2)}%` : '데이터 없음'}</span></button><button class="wrm" data-rm="${esc(s)}" aria-label="${esc(s)} 폴더에서 빼기" title="이 폴더에서 빼기">✕</button></li>`;
+    return `<li class="${s === S.sym ? 'on' : ''}" data-li="${esc(s)}"${S.sort === 'manual' ? ' draggable="true"' : ''}><button class="wr" data-sym="${esc(s)}"><span class="ws" style="${q ? `color:${col};` : ''}${symColorHex(s) ? `color:${symColorHex(s)}!important` : ''}"><span class="wmk"${symMarks[s] ? ` style="background:${symMarks[s]}" title="관심 표시"` : ''}></span>${esc(s)}${hits.has(s) ? '<span class="bell" title="알림선 도달">●</span>' : ''}</span>${spark(s)}<span class="wp" style="color:${col}">${q ? fp(q.last.c) : '–'}</span><span class="wn">${esc(NAMES[s] || '')}${q ? ` <span class="wd${stale ? ' stale' : ''}" title="${stale ? '다른 종목보다 오래된 데이터' : '마지막 데이터 날짜'}">${fmtShort(q.last.t).slice(3)}</span>` : ''}</span><span class="wc${q ? '' : ' none'}" style="color:${col}">${q ? `${sgn(q.pct)}${q.pct.toFixed(2)}%` : '데이터 없음'}</span></button><button class="wrm" data-rm="${esc(s)}" aria-label="${esc(s)} 폴더에서 빼기" title="이 폴더에서 빼기">✕</button></li>`;
   }).join('') : `<li style="padding:16px 12px;color:var(--muted);display:block">이 폴더는 비어 있습니다. 아래 칸에 종목 코드를 넣어 추가하세요.</li>`;
 }
 function stepSym(d){
@@ -3488,7 +3495,9 @@ function renderWlMenu(){
       + `<div class="wm-t"><button class="wm-edit" data-wreset style="margin-left:10px">기본색으로 되돌리기</button></div>`;
     return;
   }
-  wlMenu.innerHTML = `<div class="wm-t">색 표시<b>${esc(sym)}</b><button class="wm-edit" data-wedit>색 바꾸기</button></div>`
+  const mk = symMarks[sym] || '';
+  wlMenu.innerHTML = `<div class="wm-t">관심 표시<b>${esc(sym)}</b></div><div class="wm-dots">${MARKCOL.map(c => `<button class="wm-dot" data-wmark="${c[0]}" style="background:${c[0]}!important" title="${c[1]}" aria-label="관심 표시 ${c[1]}">${mk === c[0] ? '✓' : ''}</button>`).join('')}<label class="wm-pick" title="원하는 색 고르기" aria-label="관심 표시 원하는 색 고르기">+<input type="color" data-wmarkpick value="${mk || '#e5484d'}"></label></div><hr>`
+    + `<div class="wm-t">색 표시<b>${esc(sym)}</b><button class="wm-edit" data-wedit>색 바꾸기</button></div>`
     + `<div class="wm-dots">${SYMCOL.map((c, i) => `<button class="wm-dot" data-wcol="${c[0]}" style="background:${slotHex(c[0])}!important" title="색 ${i + 1}" aria-label="색 ${i + 1}">${cur === c[0] ? '✓' : ''}</button>`).join('')}</div>`
     + `<div class="wm-t">내 색</div><div class="wm-dots">${myColors.map(c => `<button class="wm-dot" data-wmy="${c}" style="background:${c}!important" title="${c}" aria-label="내 색 ${c}">${cur && String(cur).toLowerCase() === c ? '✓' : ''}</button>`).join('')}<label class="wm-pick" title="원하는 색 고르기" aria-label="원하는 색 고르기">+<input type="color" data-wpick value="${HEXRE.test(cur) ? cur : (symColorHex(sym) || '#18b8d9')}"></label></div><hr>`
     + `<button data-wm="top">맨 위로</button><button data-wm="bottom">맨 아래로</button><hr><button data-wm="rm" class="del">이 폴더에서 빼기</button>`;
@@ -3522,6 +3531,8 @@ document.addEventListener('contextmenu', e => { if (!wlMenu.hidden && !e.target.
 wlMenu.addEventListener('change', e => {
   const sl = e.target.closest('[data-wslot]');
   if (sl){ if (HEXRE.test(sl.value)){ palette[sl.dataset.wslot] = sl.value.toLowerCase(); savePalette(); renderWlMenu(); renderList(); } return; }
+  const mp = e.target.closest('[data-wmarkpick]');
+  if (mp){ if (HEXRE.test(mp.value)){ symMarks[wlMenuSym] = mp.value.toLowerCase(); saveSymMarks(); closeWlMenu(); renderList(); } return; }
   const inp = e.target.closest('[data-wpick]'); if (!inp || !HEXRE.test(inp.value)) return;
   const c = inp.value.toLowerCase();
   symColors[wlMenuSym] = c; saveSymColors();
@@ -3532,6 +3543,12 @@ wlMenu.addEventListener('click', e => {
   const sym = wlMenuSym, f = curFolder();
   if (e.target.closest('[data-wedit]')){ wlEdit = !wlEdit; renderWlMenu(); return; }
   if (e.target.closest('[data-wreset]')){ palette = {}; savePalette(); renderWlMenu(); renderList(); return; }
+  const mdot = e.target.closest('[data-wmark]');
+  if (mdot){
+    const c = mdot.dataset.wmark;
+    if (symMarks[sym] === c) delete symMarks[sym]; else symMarks[sym] = c;
+    saveSymMarks(); closeWlMenu(); renderList(); return;
+  }
   const dot = e.target.closest('[data-wcol],[data-wmy]');
   if (dot){
     const k = dot.dataset.wcol || dot.dataset.wmy;
