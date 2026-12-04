@@ -417,6 +417,7 @@ kbd{font-family:inherit;font-size:11px;border:1px solid var(--line);border-botto
     <button class="chip" data-chip="ichi">일목균형표</button>
     <button class="chip" data-chip="vwap" title="분봉에서만 표시">VWAP</button>
     <button class="chip" id="cmpBtn">비교 종목</button>
+    <button class="chip" data-chip="dbl" title="1일 봉 위에 월봉 몸통(월 시가~월 종가)을 박스로 표시 — 월양봉 빨강 / 월음봉 파랑">더블차트</button>
     <button class="chip" data-chip="kj" title="직접 넣은 김종철 기법 보기 (차트 봉을 오른쪽 클릭해서 넣기)">김종철 기법</button>
     <span class="vsep"></span>
     <span class="lbl">보조지표</span>
@@ -696,6 +697,7 @@ const DEF = {
   vp:{on:true, rows:24, va:70},
   vwap:{on:true, c:'#e879f9'},
   kj:false,
+  dbl:true,
   ichi:{on:false, t:9, k:26, s:52, ct:'#2563eb', ck:'#dc2626', cl:'#a855f7', lag:true},
   legendMin:false,
   volma:{on:true, p:20, c:'#94a3b8'},
@@ -1704,6 +1706,22 @@ function draw(){
   }
   /* main pane */
   ctx.save(); ctx.beginPath(); ctx.rect(0, M.top, g.pw, M.h); ctx.clip();
+  /* 더블차트 (KJC 판독차트와 같은 방식) [장원 2026-12-04: 일봉에서만]: 1일 봉 위에 월봉 몸통(월 시가~월 종가)을 박스로 — 월양봉 빨강 / 월음봉 파랑 */
+  if (S.dbl && S.tf === 'D'){
+    const mk = t => { const d = new Date(t); return d.getFullYear() * 12 + d.getMonth(); };
+    const a = Math.max(0, Math.floor(i0)), z = Math.min(n - 1, Math.ceil(i1));
+    let i = a;
+    while (i <= z){
+      const k = mk(raw[i].t); let s = i, e = i;
+      while (s - 1 >= 0 && mk(raw[s - 1].t) === k) s--;
+      while (e + 1 < n && mk(raw[e + 1].t) === k) e++;
+      const mo = raw[s].o, mc = raw[e].c, up = mc >= mo;
+      const y1 = yP(Math.max(mo, mc)), y2 = yP(Math.min(mo, mc)), x = xOf(s, g) - bw / 2, w = (e - s + 1) * bw, h = Math.max(1, y2 - y1);
+      ctx.fillStyle = up ? 'rgba(235,70,70,.20)' : 'rgba(60,110,235,.20)'; ctx.fillRect(x, y1, w, h);
+      ctx.strokeStyle = up ? '#E03131' : '#1C6FD8'; ctx.globalAlpha = .35; ctx.lineWidth = 1; ctx.strokeRect(x + .5, y1 + .5, w - 1, Math.max(1, h - 1)); ctx.globalAlpha = 1;
+      i = e + 1;
+    }
+  }
   const vp = S.vp.on ? volumeProfile(raw, Math.max(0, i0), Math.min(n - 1, i1), clamp(S.vp.rows | 0, 6, 80), clamp(+S.vp.va || 70, 10, 100)) : null;
   R.vp = vp;
   if (vp){
@@ -2418,7 +2436,7 @@ function syncBar(){
   $('#typeSel').value = S.type;
   $('#symBtn').textContent = S.sym ? `${S.sym}${NAMES[S.sym] ? ' · ' + NAMES[S.sym] : ''}` : '종목 찾기';
   $('#maSetSeg').innerHTML = MASETS.map(([k, n, t]) => `<button data-maset="${k}" class="${S.maOn && S.maSet === k ? 'on' : ''}" title="${t}">${n}</button>`).join('');
-  const chips = {vol:S.vol, ma:S.maOn, bb:S.bb.on, vp:S.vp.on, vwap:S.vwap.on, ichi:S.ichi.on, kj:S.kj};
+  const chips = {vol:S.vol, ma:S.maOn, bb:S.bb.on, vp:S.vp.on, vwap:S.vwap.on, ichi:S.ichi.on, kj:S.kj, dbl:S.dbl};
   document.querySelectorAll('[data-chip]').forEach(b => b.classList.toggle('on', !!chips[b.dataset.chip]));
   document.querySelectorAll('[data-sub]').forEach(b => b.classList.toggle('on', S.subs.includes(b.dataset.sub)));
   $('#cmpBtn').classList.toggle('on', S.cmp.length > 0);
@@ -2460,7 +2478,7 @@ $('#indbar').addEventListener('click', e => {
   if (c){
     const k = c.dataset.chip;
     if (k === 'vol') S.vol = !S.vol; else if (k === 'ma') S.maOn = !S.maOn; else if (k === 'bb') S.bb.on = !S.bb.on;
-    else if (k === 'vp') S.vp.on = !S.vp.on; else if (k === 'ichi') S.ichi.on = !S.ichi.on; else if (k === 'kj') S.kj = !S.kj; else if (k === 'vwap'){ S.vwap.on = !S.vwap.on; if (S.vwap.on && !isIntra()) toast('VWAP은 30분·1시간 차트에서 그려집니다.'); }
+    else if (k === 'vp') S.vp.on = !S.vp.on; else if (k === 'ichi') S.ichi.on = !S.ichi.on; else if (k === 'kj') S.kj = !S.kj; else if (k === 'dbl'){ S.dbl = !S.dbl; if (S.dbl && S.tf !== 'D') toast('더블차트는 1일 차트에서 그려집니다.'); } else if (k === 'vwap'){ S.vwap.on = !S.vwap.on; if (S.vwap.on && !isIntra()) toast('VWAP은 30분·1시간 차트에서 그려집니다.'); }
   } else if (sb){
     const k = sb.dataset.sub;
     if (S.subs.includes(k)) S.subs = S.subs.filter(x => x !== k);
