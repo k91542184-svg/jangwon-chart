@@ -109,7 +109,7 @@ button{cursor:pointer}
 #k9p .k9t th,#k9p .k9t td{border-bottom:1px solid var(--line);padding:4px 3px;vertical-align:top;text-align:left;line-height:1.3;font-size:11px}
 #k9p .k9t th{color:var(--muted);font-weight:500}
 #k9p .k9t .nm{width:92px;font-weight:500}
-#k9p .k9t.fc .nm{width:44px}
+#k9p .k9t .ag{width:74px}
 #k9p .k9t .sn{display:block;color:var(--muted);font-size:10px;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #k9p .b{color:var(--up)}#k9p .s{color:var(--down)}
 #k9p td.hot{font-weight:700}#k9p td.b.hot{background:rgba(22,163,74,.12)}#k9p td.s.hot{background:rgba(220,38,38,.12)}
@@ -417,7 +417,7 @@ kbd{font-family:inherit;font-size:11px;border:1px solid var(--line);border-botto
     <button class="chip" data-chip="ichi">일목균형표</button>
     <button class="chip" data-chip="vwap" title="분봉에서만 표시">VWAP</button>
     <button class="chip" id="cmpBtn">비교 종목</button>
-    <button class="chip" data-chip="k9" title="김종철 소장 9가지 핵심 기법 (1달·7일·1일·30분봉)">김종철 9기법</button>
+    <button class="chip" data-chip="k9" title="김종철 소장 9가지 핵심 기법 (1일봉 · 최근 3개월)">김종철 9기법</button>
     <span class="vsep"></span>
     <span class="lbl">보조지표</span>
     <button class="chip" data-sub="rsi">RSI</button>
@@ -1324,8 +1324,10 @@ var NAMES9=["20선 상방/하방","60TT (60선 쌍바닥/쌍봉)","60선 상방/
 return {build:build,k9:k9,all9:all9,forecast:forecast,NAMES9:NAMES9};
 })();
 
-/* ===== 김종철 9기법 — 화면 연결 (버튼으로 켜고 끔 · 1달·7일·1일·30분봉) ===== */
-const K9TF = {M:'1달', W:'7일', D:'1일', '30':'30분'};
+/* ===== 김종철 9기법 — 화면 연결 (버튼으로 켜고 끔) [장원 2026-12-04: 1일봉 기준 · 최근 3개월 신호만 표시] ===== */
+const K9TF = {D:'1일'};
+/* 표시 시작 시각 = 마지막 봉 날짜에서 3개월 전 */
+const k9From = r => { const d = new Date(r.lastT); d.setMonth(d.getMonth() - 3); return d.getTime(); };
 const K9C = ['①','②','③','④','⑤','⑥','⑦','⑧','⑨'];
 const k9Cache = {};
 const k9Lab = intra => t => { const d = new Date(t), z = x => String(x).padStart(2, '0'); return intra ? `${z(d.getMonth() + 1)}/${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}` : `${String(d.getFullYear()).slice(2)}.${z(d.getMonth() + 1)}.${z(d.getDate())}`; };
@@ -1345,14 +1347,14 @@ function k9Run(sym, tf){
   let r;
   try {
     const X = KJ9.build(bars, tf === 'M' ? [6, 12, 24, 72] : [5, 20, 60, 120, 240], k9Lab(tf === '30'));
-    r = {key, n:bars.length, ev:KJ9.all9(X), fc:KJ9.forecast(X), P:X.P};
+    r = {key, n:bars.length, ev:KJ9.all9(X), fc:KJ9.forecast(X), P:X.P, ts:bars.map(b => b.t), lastT:bars[bars.length - 1].t};
   } catch(e){ r = {key, err:String(e && e.message || e)}; }
   k9Cache[tf] = r; return r;
 }
 function k9ForChart(){
   if (!S.k9 || !K9TF[S.tf] || !R.n) return null;
   const r = k9Run(S.sym, S.tf); if (!r || r.err) return null;
-  const by = {}; r.ev.forEach(e => { if (e.i < R.n) (by[e.i] = by[e.i] || []).push(e); });
+  const from = k9From(r), by = {}; r.ev.forEach(e => { if (e.i < R.n && r.ts[e.i] >= from) (by[e.i] = by[e.i] || []).push(e); });
   return by;
 }
 function drawK9(g, i0, i1){
@@ -1386,37 +1388,28 @@ function renderK9(){
   const el = $('#k9p'); if (!el) return;
   el.classList.toggle('closed', !S.k9);
   if (!S.k9) return;
-  const tfs = ['M', 'W', 'D', '30'], rs = tfs.map(tf => k9Run(S.sym, tf));
-  const key = S.sym + '|' + rs.map(r => r ? r.key : '-').join('/');
+  const r = k9Run(S.sym, 'D'), key = S.sym + '|' + (r ? r.key : '-');
   if (el.dataset.key === key) return; el.dataset.key = key;
-  let h = `<div class="k9h"><h3>김종철 9가지 기법</h3><button class="icon" id="k9Close" aria-label="9기법 닫기">×</button></div>
-    <p class="mut">${esc(S.sym || '')} · 칸마다 그 봉에서 가장 최근 신호 · ▲ 상승(매수) ▼ 하락(매도) · 숫자 = 몇 봉 전 · 칸에 마우스를 올리면 날짜·설명</p>
-    <table class="k9t"><thead><tr><th class="nm">기법</th>${tfs.map(tf => `<th>${K9TF[tf]}</th>`).join('')}</tr></thead><tbody>`;
+  let h = `<div class="k9h"><h3>김종철 9가지 기법 · 1일</h3><button class="icon" id="k9Close" aria-label="9기법 닫기">×</button></div>`;
+  if (!r || r.err){ el.innerHTML = h + `<p class="mut">${esc(S.sym || '')} 일봉 데이터가 부족해 판정할 수 없습니다.</p>`; return; }
+  const from = k9From(r), ev = r.ev.filter(e => r.ts[e.i] >= from), fd = k9Lab(false)(from);
+  h += `<p class="mut">${esc(S.sym || '')} · 최근 3개월(${fd} 이후) 일봉 신호 · ▲ 상승(매수) ▼ 하락(매도)</p>
+    <table class="k9t"><thead><tr><th class="nm">기법</th><th>최근 신호</th><th class="ag">날짜 · 몇 봉 전</th></tr></thead><tbody>`;
   KJ9.NAMES9.forEach((nm, k) => {
+    let L = null, c = 0; ev.forEach(e => { if (e.k === k + 1){ L = e; c++; } });
     h += `<tr><td class="nm">${K9C[k]} ${esc(nm)}</td>`;
-    rs.forEach(r => {
-      if (!r || r.err){ h += `<td class="mut">—</td>`; return; }
-      let L = null; r.ev.forEach(e => { if (e.k === k + 1) L = e; });
-      if (!L){ h += `<td class="mut">—</td>`; return; }
-      const ago = r.n - 1 - L.i, cls = (L.side === 'buy' ? 'b' : 's') + (ago <= 5 ? ' hot' : ago <= 20 ? ' warm' : '');
-      h += `<td class="${cls}" title="${esc(L.t + ' · ' + L.name + (L.note ? ' · ' + L.note : ''))}">${L.side === 'buy' ? '▲' : '▼'} ${ago}봉<span class="sn">${esc(L.name.replace(/^\d+선 /, ''))}</span></td>`;
-    });
-    h += `</tr>`;
+    if (!L){ h += `<td class="mut" colspan="2">3개월 안 신호 없음</td></tr>`; return; }
+    const ago = r.n - 1 - L.i, cls = (L.side === 'buy' ? 'b' : 's') + (ago <= 5 ? ' hot' : '');
+    h += `<td class="${cls}" title="${esc(L.note || '')}">${L.side === 'buy' ? '▲' : '▼'} ${esc(L.name)}${c > 1 ? ` <span class="sn" style="display:inline">외 ${c - 1}회</span>` : ''}</td><td class="ag">${esc(L.t)}<br><span class="sn" style="display:inline">${ago}봉 전</span></td></tr>`;
   });
-  h += `</tbody></table><h3 style="margin-top:12px">⑨ 앞으로의 턴 예상</h3><p class="mut">지금 종가가 그대로 유지된다고 볼 때, 빠져나갈 옛 종가와 비교해 이평선이 꺾이는 시점</p>
-    <table class="k9t fc"><thead><tr><th class="nm">봉</th><th>${'중기선'}</th><th>${'장기선'}</th></tr></thead><tbody>`;
-  tfs.forEach((tf, k) => {
-    const r = rs[k]; h += `<tr><td class="nm">${K9TF[tf]}</td>`;
-    if (!r || r.err){ h += `<td class="mut" colspan="2">데이터 부족</td></tr>`; return; }
-    r.fc.forEach(f => {
-      if (f.na){ h += `<td class="mut">—</td>`; return; }
-      const now = f.dir > 0 ? '상승 중' : f.dir < 0 ? '하락 중' : '보합';
-      const nx = f.turn ? `<b class="${f.turn.to > 0 ? 'b' : 's'}">${f.turn.j}봉 뒤 ${f.turn.to > 0 ? '상승' : '하락'} 전환</b>` : `<span class="mut">${f.p}봉 안 전환 없음</span>`;
-      h += `<td title="다음 봉에 빠질 종가 ${fp(f.next)} — 종가가 이보다 ${f.dir >= 0 ? '낮으면' : '높으면'} 바로 꺾임">${f.p}선 ${now}<br>${nx}</td>`;
-    });
-    h += `</tr>`;
+  h += `</tbody></table><h3 style="margin-top:12px">⑨ 앞으로의 턴 예상 · 1일</h3><p class="mut">지금 종가가 그대로 유지된다고 볼 때, 빠져나갈 옛 종가와 비교해 이평선이 꺾이는 시점</p><table class="k9t fc"><tbody><tr>`;
+  r.fc.forEach(f => {
+    if (f.na){ h += `<td class="mut">—</td>`; return; }
+    const now = f.dir > 0 ? '상승 중' : f.dir < 0 ? '하락 중' : '보합';
+    const nx = f.turn ? `<b class="${f.turn.to > 0 ? 'b' : 's'}">${f.turn.j}봉 뒤 ${f.turn.to > 0 ? '상승' : '하락'} 전환</b>` : `<span class="mut">${f.p}봉 안 전환 없음</span>`;
+    h += `<td title="다음 봉에 빠질 종가 ${fp(f.next)} — 종가가 이보다 ${f.dir >= 0 ? '낮으면' : '높으면'} 바로 꺾임">${f.p}선 ${now}<br>${nx}</td>`;
   });
-  h += `</tbody></table><p class="mut">이평선: 단순이동평균 5·20·60·120·240 (1달 봉은 6·12·24·72개월) · 진행 중인 실시간 봉은 계산에서 뺌 · 차트 이름표는 1달·7일·1일·30분 봉에서 표시 · 투자 권유가 아닌 기법 판정 참고용</p>`;
+  h += `</tr></tbody></table><p class="mut">이평선: 단순이동평균 5·20·60·120·240 · 진행 중인 실시간 봉은 계산에서 뺌 · 차트 이름표는 1일 봉에서 최근 3개월만 표시 · 투자 권유가 아닌 기법 판정 참고용</p>`;
   el.innerHTML = h;
 }
 function rebuild(){
