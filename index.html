@@ -202,6 +202,7 @@ kbd{font-family:inherit;font-size:11px;border:1px solid var(--line);border-botto
 .rb:hover{background:var(--hover)}
 .rb svg{width:16px;height:16px;fill:currentColor}
 .btn.rec{color:#d33d43;border-color:#d33d43}
+.rtq{font-size:12px;white-space:nowrap;padding:0 4px;color:var(--muted)}.rtq b{font-weight:700}.rtq .dot{font-size:9px;vertical-align:1px;margin-right:3px}.rtq.err{color:#d33d43}
 .slist{list-style:none;margin:8px 0 0;padding:0;max-height:50vh;overflow:auto}
 .slist li button{width:100%;display:grid;grid-template-columns:90px 1fr auto;gap:8px;text-align:left;border:0;background:transparent;padding:8px 8px;border-radius:6px}
 .slist li button:hover,.slist li button.hl{background:var(--hover)}
@@ -380,6 +381,8 @@ kbd{font-family:inherit;font-size:11px;border:1px solid var(--line);border-botto
     </select>
     <div class="seg" id="rangeSeg" role="group" aria-label="보기 기간"></div>
     <span class="spacer"></span>
+    <span class="rtq" id="earnBox" hidden></span>
+    <span class="rtq" id="rtBox" hidden></span>
     <button class="btn" id="srvBtn" hidden title="서버 데이터 상태"><span id="srvStat"></span></button>
     <button class="btn" id="alertBtn" title="알림선 확인 결과">알림 <span class="badge" id="alertBadge" hidden>0</span></button>
     <button class="btn" id="scanBtn">스캐너</button>
@@ -620,7 +623,7 @@ const WD = ['일','월','화','수','목','금','토'];
 
 const FONT = '"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif';
 const AX_W = 74, AX_H = 26;
-const SCHEMES = { us:{up:'#12a96f', down:'#e5484d'}, kr:{up:'#e0464e', down:'#2f6fe0'} };
+const SCHEMES = { nova:{up:'#16a34a', down:'#dc2626', upD:'#15803d', downD:'#b91c1c', fillA:0.55, lineA:0.75}, us:{up:'#12a96f', down:'#e5484d'}, kr:{up:'#e0464e', down:'#2f6fe0'} };
 const PALETTE = ['#eab308','#f472b6','#3b82f6','#22c55e','#ef4444','#a78bfa','#06b6d4','#94a3b8'];
 const WIDTHS = [1, 1.5, 2, 3, 4, 5];
 const TFS = [['30','30분'],['60','1시간'],['D','1일'],['W','7일'],['M','1달'],['MM','합성월봉']];
@@ -639,7 +642,7 @@ const NAMES = {
 
 /* ================= settings ================= */
 const DEF = {
-  sym:'', folder:'', tf:'D', synthM:false, type:'candle', scheme:'us', theme:'auto', magnet:true, sort:'manual',
+  sym:'', folder:'', tf:'D', synthM:false, type:'candle', scheme:'nova', theme:'auto', magnet:true, sort:'manual',
   draw:{c:'#eab308', w:1.5, dash:false, ls:'solid', op:1},
   vol:true, maOn:true,
   ma:[
@@ -679,6 +682,8 @@ if (!['candle','hollow','bar','ha','line','area'].includes(S.type)) S.type = 'ca
 if (S.draw.dash){ if (S.draw.ls === 'solid') S.draw.ls = 'dash'; S.draw.dash = false; }
 if (!['solid','dash','dot','dashdot'].includes(S.draw.ls)) S.draw.ls = 'solid';
 const saveSettings = () => LS.set('jwc2.settings', S);
+/* 천기누설 차트와 같은 캔들 색으로 한 번 바꿉니다 (이후에는 설정에서 고른 색 유지) */
+if (!LS.get('jwc2.novaScheme', false)){ S.scheme = 'nova'; saveSettings(); LS.set('jwc2.novaScheme', true); }
 
 const DEF_FOLDERS = [
   {id:'f-hold', name:'보유 종목', syms:['SMH','DRAM','NVDA','SKHY','LITE','BE','GLW','MU','WDC','TSM','TER','AMAT','GEV','JPM','NBIS','LLY','MRVL','VRT','PWR','RKLB','NVT']},
@@ -845,8 +850,12 @@ function mergeRuns(months){
 }
 function dailyOf(T){
   if (!T) return null;
-  if (T._dk !== T.up){ T._d = T.daily && T.daily.length ? T.daily : (T.intra && T.intra.length ? aggDaily(T.intra) : null); T._dk = T.up; }
-  return T._d;
+  if (T._dk !== T.up){ T._d = T.daily && T.daily.length ? T.daily : (T.intra && T.intra.length ? aggDaily(T.intra) : null); T._dk = T.up; T._lk = null; }
+  const base = T._d;
+  if (!base || !base.length || !T.live) return base;
+  /* 실시간 시세로 만든 오늘 캔들 (임시): 서버 마감 데이터에 그날이 없을 때만 붙이고, 마감 데이터가 오면 자동으로 빠집니다 */
+  if (T._lk !== T.live.k){ T._dl = T.live.t > base[base.length - 1].t ? base.concat([T.live]) : base; T._lk = T.live.k; }
+  return T._dl;
 }
 function seriesFor(T, tf){
   if (!T) return {bars:[], err:'nodata'};
@@ -1092,6 +1101,9 @@ function rebuild(){
   R.vwap = S.vwap.on && isIntra() ? vwapOf(bars) : null;
   R.ichi = S.ichi.on ? ichimokuOf(bars, clamp(S.ichi.t | 0, 1, 200), clamp(S.ichi.k | 0, 2, 200), clamp(S.ichi.s | 0, 2, 400)) : null;
   R.volma = S.vol && S.volma.on ? smaN(bars.map(b => b.v || 0), clamp(S.volma.p | 0, 1, 500)) : null;
+  /* 거래량 배수 = 그 봉 거래량 ÷ 직전 50봉 평균 (천기누설 차트와 같은 계산) */
+  R.volR = new Array(bars.length).fill(null);
+  if (S.vol){ let vs = 0; for (let i = 0; i < bars.length; i++){ const v = bars[i].v || 0; if (i >= 50){ R.volR[i] = vs > 0 ? v / (vs / 50) : null; vs -= bars[i - 50].v || 0; } vs += v; } }
   R.sub = {};
   S.subs.forEach(id => { if (SUBS[id]) R.sub[id] = computeSub(id, bars, closes); });
   R.cmp = S.cmp.map((c, k) => {
@@ -1167,7 +1179,8 @@ function readColors(){
   const sc = SCHEMES[S.scheme] || SCHEMES.us;
   document.documentElement.style.setProperty('--up', sc.up);
   document.documentElement.style.setProperty('--down', sc.down);
-  C = {panel:v('--panel'), ink:v('--ink'), muted:v('--muted'), line:v('--line'), grid:v('--grid'), accent:v('--accent'), up:sc.up, down:sc.down};
+  C = {panel:v('--panel'), ink:v('--ink'), muted:v('--muted'), line:v('--line'), grid:v('--grid'), accent:v('--accent'), up:sc.up, down:sc.down,
+       upD:sc.upD || sc.up, downD:sc.downD || sc.down, fillA:sc.fillA || 1, lineA:sc.lineA || 1};
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { readColors(); inv(); });
 
@@ -1513,13 +1526,38 @@ function draw(){
   if (S.vol){
     let vmax = 0; for (let i = i0; i <= i1; i++) vmax = Math.max(vmax, raw[i].v || 0);
     if (vmax > 0){
-      const vh = M.h * 0.16, w = Math.max(1, bw * 0.72), upA = hexA(C.up, 0.35), dnA = hexA(C.down, 0.35), vb = M.top + M.h;
+      const VSTRONG = 2.0, VLABEL = 1.5;
+      const vh = M.h * 0.18, w = Math.max(1, bw * 0.72), vb = M.top + M.h;
+      const upS = hexA(C.up, 0.85), dnS = hexA(C.down, 0.85), upW = hexA(C.up, 0.28), dnW = hexA(C.down, 0.28);
       for (let i = i0; i <= i1; i++){
-        const b = raw[i], h = (b.v || 0) / vmax * vh;
-        ctx.fillStyle = b.c >= b.o ? upA : dnA;
+        const b = raw[i], h = (b.v || 0) / vmax * vh, r = R.volR ? R.volR[i] : null, strong = r != null && r >= VSTRONG, up = b.c >= b.o;
+        ctx.fillStyle = strong ? (up ? upS : dnS) : (up ? upW : dnW);
         ctx.fillRect(xOf(i, g) - w / 2, vb - h, w, h);
       }
       if (R.volma) polyline(R.volma, i0, i1, g, hexA(S.volma.c, 0.9), 1.2, v => vb - v / vmax * vh);
+      if (R.volR){
+        ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+        const placed = [], hgt = 13;
+        for (let i = i0; i <= i1; i++){
+          const r = R.volR[i]; if (r == null || r < VLABEL) continue;
+          const b = raw[i], x = xOf(i, g), big = r >= VSTRONG, up = b.c >= b.o, txt = r.toFixed(1) + 'x';
+          ctx.font = `${big ? 'bold 11px' : '10px'} ${FONT}`;
+          const wl = ctx.measureText(txt).width + 6;
+          let y = vb - (b.v || 0) / vmax * vh - 2;
+          for (let k = placed.length - 1; k >= 0 && placed[k].x > x - 60; k--){
+            const q = placed[k];
+            if (Math.abs(q.x - x) < (q.w + wl) / 2 && y > q.y - hgt && y - hgt < q.y){ y = q.y - hgt - 1; k = placed.length; }
+          }
+          if (y - hgt < M.top) y = M.top + hgt;
+          placed.push({x, y, w:wl});
+          ctx.fillStyle = big ? (up ? C.upD : C.downD) : hexA(C.panel.startsWith('#') ? C.panel : '#ffffff', 0.92);
+          ctx.strokeStyle = up ? C.up : C.down; ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.rect(Math.round(x - wl / 2) + 0.5, Math.round(y - hgt) + 0.5, Math.round(wl), hgt); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = big ? '#fff' : (up ? C.upD : C.downD);
+          ctx.fillText(txt, x, y - 1);
+        }
+        ctx.restore();
+      }
     }
   }
   if (R.bb){
@@ -1555,8 +1593,8 @@ function draw(){
   const lastCol = last.c >= last.o ? C.up : C.down, ly = Math.round(yP(last.c)) + 0.5;
   ctx.strokeStyle = lastCol; ctx.setLineDash([2, 3]); ctx.lineWidth = 1;
   ctx.beginPath(); ctx.moveTo(0, ly); ctx.lineTo(g.pw, ly); ctx.stroke(); ctx.setLineDash([]);
-  /* events */
-  (events[S.sym] || []).forEach(ev => {
+  /* events (직접 넣은 것 + 자동으로 받은 실적 발표일) */
+  evList(S.sym).forEach(ev => {
     const x = xOf(timeToIdx(ev.t), g); if (x < -10 || x > g.pw + 10) return;
     const y = M.top + M.h - 11, col = EV_COL[ev.k] || C.accent;
     ctx.beginPath(); ctx.arc(x, y, 8, 0, Math.PI * 2); ctx.fillStyle = C.panel; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = col; ctx.stroke();
@@ -1667,7 +1705,8 @@ function drawPrice(g, i0, i1){
     return;
   }
   for (const up of [true, false]){
-    ctx.strokeStyle = ctx.fillStyle = up ? C.up : C.down; ctx.lineWidth = 1;
+    const col = up ? C.up : C.down;
+    ctx.strokeStyle = C.lineA < 1 ? hexA(col, C.lineA) : col; ctx.fillStyle = C.fillA < 1 ? hexA(col, C.fillA) : col; ctx.lineWidth = 1;
     const wick = new Path2D(), body = new Path2D();
     for (let i = i0; i <= i1; i++){
       const b = disp[i]; if ((b.c >= b.o) !== up) continue;
@@ -1675,7 +1714,7 @@ function drawPrice(g, i0, i1){
       wick.moveTo(xr, yP(b.h)); wick.lineTo(xr, yP(b.l));
       if (!thin){ const yo = yP(b.o), yc = yP(b.c); body.rect(Math.round(x - bodyW / 2), Math.round(Math.min(yo, yc)), bodyW, Math.max(1, Math.round(Math.abs(yc - yo)))); }
     }
-    ctx.stroke(wick); if (!thin) ctx.fill(body);
+    ctx.stroke(wick); if (!thin){ ctx.fill(body); if (C.fillA < 1) ctx.stroke(body); }
   }
 }
 
@@ -1780,7 +1819,7 @@ function renderLegend(i, cmpS, first){
   }
   const pk = periodKey(b.t, isIntra() ? 'D' : S.tf);
   const inSpan = ev => { if (S.tf !== 'MM') return periodKey(ev.t, isIntra() ? 'D' : S.tf) === pk; const a = new Date(b.t), z = new Date(b.t2 || b.t); return ev.t >= new Date(a.getFullYear(), a.getMonth(), 1).getTime() && ev.t < new Date(z.getFullYear(), z.getMonth() + 1, 1).getTime(); };
-  (events[S.sym] || []).forEach(ev => { if (inSpan(ev)) h += `<span class="tag" style="color:${EV_COL[ev.k]}">${ev.k === 'E' ? '실적' : ev.k === 'D' ? '배당' : '메모'}${ev.note ? ' ' + esc(ev.note) : ''}</span>`; });
+  evList(S.sym).forEach(ev => { if (inSpan(ev)) h += `<span class="tag" style="color:${EV_COL[ev.k]}">${ev.k === 'E' ? '실적' : ev.k === 'D' ? '배당' : '메모'}${ev.note ? ' ' + esc(ev.note) : ''}</span>`; });
   h += `</div><div class="row"><span>${S.tf === 'MM' && b.mc > 1 ? `${fmtFull(b.t)}~${fmtFull(b.t2)} (${b.mc}개월)` : fmtFull(b.t)}</span><span>시 <b>${fp(b.o)}</b></span><span>고 <b>${fp(b.h)}</b></span><span>저 <b>${fp(b.l)}</b></span><span>종 <b style="color:${col}">${fp(b.c)}</b></span><span style="color:${col}">${sgn(chg)}${fp(chg, b.c)} (${sgn(pct)}${pct.toFixed(2)}%)</span>`;
   if (S.vol) h += `<span class="opt">거래량 <b>${fv(b.v)}</b>${R.volma && R.volma[i] ? ` (평균의 ${(b.v / R.volma[i] * 100).toFixed(0)}%)` : ''}</span>`;
   if (S.legendMin){ legendEl.innerHTML = h + `</div>`; return; }
@@ -2349,6 +2388,7 @@ function stepSym(d){
   if (ni !== i) selectSym(listOrder[ni]);
 }
 function selectSym(sym){
+  setTimeout(() => { if (typeof rtRender === 'function'){ rtRender(); renderEarn(); } }, 0);
   stopReplay(true);
   S.sym = sym; saveSettings(); sel = null; pending = null; measure = null;
   const bw = view.bw;
@@ -2455,7 +2495,7 @@ function renderQuote(){
     <div class="qsym"><b>${s}</b><span>${esc(NAMES[S.sym] || '')}</span>${close}</div>
     <div class="qbig" style="color:${col}">${fp(last.c)}</div>
     <div class="qchg" style="color:${col}">${sgn(chg)}${fp(chg, last.c)} (${sgn(pct)}${pct.toFixed(2)}%)</div>
-    <div class="qdate">${fmtShort(last.t)} 종가 기준${T.demo ? ', 가상 데이터' : ''}</div>
+    <div class="qdate">${last.live ? `${fmtShort(last.t)} 실시간 (임시 값, 장 마감 데이터가 오면 바뀝니다)` : `${fmtShort(last.t)} 종가 기준${T.demo ? ', 가상 데이터' : ''}`}</div>${rtQuoteLine(S.sym)}
     <table class="qt">
       <tr><td>시가</td><td>${fp(last.o)}</td></tr>
       <tr><td>고가</td><td>${fp(last.h)}</td></tr>
@@ -2832,7 +2872,7 @@ function buildSet(){
   h += `<h4>스토캐스틱</h4><div class="srow"><span class="mut">%K 기간</span>${nIn('stoch.k', 2, 200)}<span class="mut">%K 평활</span>${nIn('stoch.sm', 1, 50)}<span class="mut">%D</span>${nIn('stoch.d', 1, 50)}</div><div class="srow"><span class="mut">%K</span>${col('stoch.ck')}<span class="mut">%D</span>${col('stoch.cd')}<span class="mut">과매수</span>${nIn('stoch.hi', 50, 100)}<span class="mut">과매도</span>${nIn('stoch.lo', 0, 50)}</div>`;
   h += `<h4>ADX·DMI</h4><div class="srow"><span class="mut">기간</span>${nIn('adx.p', 2, 200)}<span class="mut">기준선</span>${nIn('adx.lv', 1, 100)}<span class="mut">ADX</span>${col('adx.ca')}<span class="mut">+DI</span>${col('adx.cp')}<span class="mut">−DI</span>${col('adx.cm')}</div>`;
   h += `<h4>ATR · OBV</h4><div class="srow"><span class="mut">ATR 기간</span>${nIn('atr.p', 1, 200)} ${col('atr.c')}<span class="mut">OBV 이평</span>${nIn('obv.ma', 1, 500)} ${col('obv.c')} ${col('obv.cma')}</div>`;
-  h += `<h4>캔들 색과 화면</h4><div class="srow"><label><input type="radio" name="scheme" value="us"${S.scheme === 'us' ? ' checked' : ''}> 미국식 (상승 초록, 하락 빨강)</label></div><div class="srow"><label><input type="radio" name="scheme" value="kr"${S.scheme === 'kr' ? ' checked' : ''}> 한국식 (상승 빨강, 하락 파랑)</label></div>`;
+  h += `<h4>캔들 색과 화면</h4><div class="srow"><label><input type="radio" name="scheme" value="nova"${S.scheme === 'nova' ? ' checked' : ''}> 천기누설 차트와 같게 (상승 초록, 하락 빨강, 반투명 캔들)</label></div><div class="srow"><label><input type="radio" name="scheme" value="us"${S.scheme === 'us' ? ' checked' : ''}> 미국식 (상승 초록, 하락 빨강)</label></div><div class="srow"><label><input type="radio" name="scheme" value="kr"${S.scheme === 'kr' ? ' checked' : ''}> 한국식 (상승 빨강, 하락 파랑)</label></div>`;
   h += `<div class="srow"><span class="mut">화면</span><select data-k="theme"><option value="auto"${S.theme === 'auto' ? ' selected' : ''}>기기 설정 따르기</option><option value="dark"${S.theme === 'dark' ? ' selected' : ''}>어둡게</option><option value="light"${S.theme === 'light' ? ' selected' : ''}>밝게</option></select></div>`;
   $('#setForm').innerHTML = h;
 }
@@ -3813,7 +3853,8 @@ function tdAutoNeeded(){
 }
 async function afterBoot(){
   const server = await startServerMode();
-  if (server) return;
+  if (/^https?:$/.test(location.protocol) && !framed) startRealtime();
+  if (server){ loadEarn(); setInterval(loadEarn, CHECK_EVERY); return; }
   if (!framed && tdAutoNeeded()){
     $('#apiScope').innerHTML = apiScopes().map(([k, t]) => `<option value="${esc(k)}">${esc(t)}</option>`).join('');
     $('#apiScope').value = 'cur'; $('#tdKey').value = LS.get('jwc2.tdkey', '');
@@ -3821,6 +3862,185 @@ async function afterBoot(){
     runApi(); return;
   }
   if (!Object.values(tickers).some(t => !t.demo)) setTimeout(() => toast('처음이라면 위쪽 ‘데이터 받기’로 관심 폴더 종목의 가격을 받아 오세요. 지금 보이는 차트는 연습용 가상 데이터입니다.'), 900);
+}
+
+/* ================= 실적 발표일 (서버가 Nasdaq에서 받아 둔 data/earnings.json) ================= */
+let earn = {};
+function evList(sym){
+  const own = events[sym] || [], e = earn[sym];
+  if (!e) return own;
+  const have = new Set(own.filter(x => x.k === 'E').map(x => dayKey(x.t)));
+  const auto = [...(e.past || []), ...(e.next ? [e.next] : [])].map(d => ({id:'auto-' + d, t:pdate(d), k:'E', note:'', auto:true})).filter(x => isFinite(x.t) && !have.has(dayKey(x.t)));
+  return own.concat(auto);
+}
+function nyToday(){ const p = nyParts(); return new Date(p.y, p.m - 1, p.d).getTime(); }
+function renderEarn(){
+  const el = $('#earnBox'), e = earn[S.sym];
+  if (!e || !e.next){ el.hidden = true; return; }
+  const t = pdate(e.next), dd = Math.round((t - nyToday()) / 86400000);
+  if (!isFinite(t) || dd < 0){ el.hidden = true; return; }
+  const d = new Date(t);
+  el.hidden = false;
+  el.innerHTML = `실적 <b style="color:${EV_COL.E}">${dd === 0 ? 'D-day' : 'D-' + dd}</b> (${d.getMonth() + 1}/${d.getDate()}${e.when ? ' ' + esc(e.when) : ''})`;
+  el.title = `다음 실적 발표 예정일 (미국 날짜) ${e.next}`;
+}
+async function loadEarn(){
+  if (!srv.on) return;
+  try {
+    const j = await getJSON('data/earnings.json');
+    earn = j && j.symbols && typeof j.symbols === 'object' ? j.symbols : {};
+    renderEarn(); inv();
+  } catch(_){ /* 아직 실적 파일이 없으면 표시만 생략 */ }
+}
+
+/* ================= 실시간 시세 (장전·장중·장후) =================
+   1순위 CNBC (브라우저에서 바로 받음), PC 프로그램에서는 CNBC가 안 되면 Yahoo로 대신 받음.
+   장중 값은 오늘 일봉(임시)으로 그리고, 장전·장후 가격은 위쪽에 따로 표시합니다. 일봉 지표에는 정규장 가격만 씁니다. */
+const RT_CNBC = {SPX:'.SPX', IXIC:'.IXIC', DJI:'.DJI', TNX:'US10Y', VIX:'.VIX'};
+const RT_YH = {SPX:'^GSPC', IXIC:'^IXIC', DJI:'^DJI', TNX:'^TNX', VIX:'^VIX'};
+const RT_EVERY = 60 * 1000;
+const rt = {q:{}, at:0, err:'', src:'', busy:false, timer:0};
+const rtNum = x => { const v = parseFloat(String(x == null ? '' : x).replace(/[,%+\s]/g, '')); return isFinite(v) ? v : null; };
+function rtWindow(){
+  const p = nyParts(), wd = new Date(p.y, p.m - 1, p.d).getDay(), mins = p.h * 60 + p.mi;
+  return wd > 0 && wd < 6 && mins >= 4 * 60 - 5 && mins < 20 * 60 + 10;
+}
+function rtSyms(){
+  const set = new Set(); folders.forEach(f => f.syms.forEach(s => set.add(s))); if (S.sym) set.add(S.sym);
+  return [...set].filter(s => validSym(s) && !s.startsWith('DEMO'));
+}
+const cnbcSym = s => RT_CNBC[s] || s.replace(/-/g, '.');
+/* '6:54 AM EST' → '06:54' */
+function nyClock(txt){
+  const m = String(txt || '').match(/(\d{1,2}):(\d{2})\s*(AM|PM)/i); if (!m) return '';
+  let h = +m[1] % 12; if (/pm/i.test(m[3])) h += 12; return `${p2(h)}:${m[2]}`;
+}
+async function rtFromCnbc(syms){
+  const out = {};
+  for (let k = 0; k < syms.length; k += 40){
+    const part = syms.slice(k, k + 40), back = {};
+    part.forEach(s => { back[cnbcSym(s).toUpperCase()] = s; });
+    const url = 'https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol?symbols=' + encodeURIComponent(part.map(cnbcSym).join('|')) + '&requestMethod=itv&noform=1&partnerId=2&fund=1&exthrs=1&output=json&events=1';
+    const r = await fetch(url, {cache:'no-store'});
+    if (!r.ok) throw new Error('CNBC ' + r.status);
+    const j = await r.json(), list = ((j || {}).FormattedQuoteResult || {}).FormattedQuote || [];
+    list.forEach(x => {
+      const sym = back[String(x.symbol || '').toUpperCase()]; if (!sym || +x.code !== 0) return;
+      const c = rtNum(x.last); if (c == null) return;
+      const ex = x.ExtendedMktQuote;
+      out[sym] = {
+        st:String(x.curmktstatus || ''), date:String(x.last_time || '').slice(0, 10), c, o:rtNum(x.open), h:rtNum(x.high), l:rtNum(x.low), v:rtNum(x.volume) || 0,
+        chg:rtNum(x.change), pct:rtNum(x.change_pct), time:nyClock(x.last_timedate),
+        ext:ex && rtNum(ex.last) != null ? {type:String(ex.type || ''), c:rtNum(ex.last), chg:rtNum(ex.change), pct:rtNum(ex.change_pct), time:nyClock(ex.last_timedate)} : null
+      };
+    });
+  }
+  if (!Object.keys(out).length) throw new Error('CNBC 응답에 값이 없음');
+  return out;
+}
+/* PC 프로그램 전용 예비 출처: Yahoo 1분봉 (장전·장후 포함) */
+async function rtFromYahoo(syms){
+  const nat = window.jwNative; if (!nat || !nat.fetchText) throw new Error('예비 출처 없음');
+  const out = {}, jobs = syms.slice(), nyDate = ts => new Intl.DateTimeFormat('en-CA', {timeZone:'America/New_York', year:'numeric', month:'2-digit', day:'2-digit'}).format(new Date(ts * 1000));
+  const nyHM = ts => new Intl.DateTimeFormat('en-GB', {timeZone:'America/New_York', hour:'2-digit', minute:'2-digit', hour12:false}).format(new Date(ts * 1000));
+  const worker = async () => {
+    while (jobs.length){
+      const sym = jobs.shift();
+      try {
+        const txt = await nat.fetchText('https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(RT_YH[sym] || sym) + '?interval=1m&range=1d&includePrePost=true');
+        const res = JSON.parse(txt).chart.result[0], m = res.meta || {}, ts = res.timestamp || [], q = (res.indicators.quote || [])[0] || {};
+        const reg = (m.currentTradingPeriod || {}).regular || {}, now = Date.now() / 1000;
+        let o = null, h = -Infinity, l = Infinity, lastI = -1;
+        for (let i = 0; i < ts.length; i++){
+          if (q.close[i] == null) continue; lastI = i;
+          if (ts[i] >= reg.start && ts[i] < reg.end){ if (o == null) o = q.open[i]; h = Math.max(h, q.high[i]); l = Math.min(l, q.low[i]); }
+        }
+        const c = m.regularMarketPrice, prev = m.previousClose || m.chartPreviousClose;
+        const st = now < reg.start ? 'PRE_MKT' : now < reg.end ? 'REG_MKT' : 'POST_MKT';
+        const rec = {st, date:m.regularMarketTime ? nyDate(m.regularMarketTime) : '', c, o, h:isFinite(h) ? Math.max(h, c) : null, l:isFinite(l) ? Math.min(l, c) : null, v:m.regularMarketVolume || 0,
+          chg:prev ? c - prev : null, pct:prev ? (c - prev) / prev * 100 : null, time:m.regularMarketTime ? nyHM(m.regularMarketTime) : '', ext:null};
+        if (lastI >= 0 && (ts[lastI] < reg.start || ts[lastI] >= reg.end)){
+          const ec = q.close[lastI], base = ts[lastI] < reg.start ? prev : c;
+          rec.ext = {type:ts[lastI] < reg.start ? 'PRE_MKT' : 'POST_MKT', c:ec, chg:base ? ec - base : null, pct:base ? (ec - base) / base * 100 : null, time:nyHM(ts[lastI])};
+        }
+        /* 오늘 정규장 분봉이 아직 없으면 o 가 null 이라 임시 캔들은 만들지 않음 */
+        out[sym] = rec;
+      } catch(_){}
+    }
+  };
+  await Promise.all(Array.from({length:Math.min(6, jobs.length)}, worker));
+  if (!Object.keys(out).length) throw new Error('Yahoo 응답 없음');
+  return out;
+}
+function rtApply(){
+  let cur = false;
+  for (const [sym, q] of Object.entries(rt.q)){
+    const T = tickers[sym]; if (!T || T.demo) continue;
+    let live = null;
+    const t = q.date ? pdate(q.date) : NaN;
+    if (isFinite(t) && q.o > 0 && q.h > 0 && q.l > 0 && q.c > 0){
+      live = {t, o:q.o, h:Math.max(q.h, q.o, q.c), l:Math.min(q.l, q.o, q.c), c:q.c, v:q.v || 0, live:true};
+      live.k = [live.t, live.o, live.h, live.l, live.c, live.v].join('|');
+    }
+    const before = T.live ? T.live.k : null, after = live ? live.k : null;
+    if (before !== after){ T.live = live; if (sym === S.sym) cur = true; }
+  }
+  return cur;
+}
+function rtRender(){
+  const el = $('#rtBox'), q = rt.q[S.sym];
+  if (rt.err && !q){ el.hidden = false; el.className = 'rtq err'; el.textContent = '실시간 시세 연결 안 됨'; el.title = rt.err; return; }
+  if (!q){ el.hidden = true; return; }
+  el.className = 'rtq'; el.hidden = false;
+  const fmtP = (v, p, lab, tm, strong) => {
+    const col = (p || 0) >= 0 ? 'var(--up)' : 'var(--down)';
+    return `${strong ? '<span class="dot" style="color:' + col + '">●</span>' : ''}${lab} <b style="color:${col}">${fp(v)}</b> <span style="color:${col}">${p == null ? '' : sgn(p) + p.toFixed(2) + '%'}</span>${tm ? ' <span>' + tm + '</span>' : ''}`;
+  };
+  const ext = q.ext && /PRE|POST/.test(q.ext.type) ? q.ext : null;
+  if (q.st === 'REG_MKT' && !ext){ el.innerHTML = fmtP(q.c, q.pct, '장중', q.time, true); }
+  else if (ext){ el.innerHTML = fmtP(ext.c, ext.pct, /PRE/.test(ext.type) ? '장전' : '장후', ext.time, rtWindow()); }
+  else { el.innerHTML = fmtP(q.c, q.pct, '종가', '', false); }
+  el.title = `실시간 시세 (뉴욕 시간 표시, 출처 ${rt.src || '-'}, ${rt.at ? '확인 ' + shortKST(rt.at) : ''})${rt.err ? ' · 마지막 오류: ' + rt.err : ''}`;
+}
+function rtQuoteLine(sym){
+  const q = rt.q[sym]; if (!q) return '';
+  const ext = q.ext && /PRE|POST/.test(q.ext.type) ? q.ext : null; if (!ext) return '';
+  const col = (ext.pct || 0) >= 0 ? 'var(--up)' : 'var(--down)';
+  return `<div class="qdate">${/PRE/.test(ext.type) ? '장전' : '장후'} <b style="color:${col}">${fp(ext.c)}</b> <span style="color:${col}">${ext.pct == null ? '' : sgn(ext.pct) + ext.pct.toFixed(2) + '%'}</span> (뉴욕 ${ext.time || '-'})</div>`;
+}
+async function rtPoll(){
+  if (rt.busy) return; rt.busy = true;
+  const syms = rtSyms();
+  try {
+    if (!syms.length) return;
+    let q = null;
+    try { q = await rtFromCnbc(syms); rt.src = 'CNBC'; }
+    catch(e1){
+      try { q = await rtFromYahoo(syms); rt.src = 'Yahoo'; }
+      catch(_){ throw e1; }
+    }
+    rt.q = q; rt.err = ''; rt.at = Date.now();
+    const cur = rtApply();
+    if (cur){
+      const n0 = R.n, atEnd = view.end >= R.n - 1;
+      rebuild();
+      if (atEnd && R.n > n0) view.end += R.n - n0;
+    }
+    renderList();
+    const qp = $('#quote');
+    if (!qp.classList.contains('closed') && !qp.contains(document.activeElement)) renderQuote();
+    inv();
+  } catch(e){
+    rt.err = String(e && e.message || e).slice(0, 80);
+  } finally {
+    rt.busy = false; rtRender();
+  }
+}
+function startRealtime(){
+  rtPoll();
+  rt.timer = setInterval(() => { if (rtWindow() && !document.hidden) rtPoll(); }, RT_EVERY);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - rt.at > RT_EVERY) rtPoll(); });
+  window.addEventListener('online', rtPoll);
 }
 
 window.JWC = {get folders(){ return folders; }, get sym(){ return S.sym; }, saveFolders, renderFolders, renderList, renderQuote, curFolder, srvSync, srvIngest, srvAfter, toast, validSym, openApi, srv};

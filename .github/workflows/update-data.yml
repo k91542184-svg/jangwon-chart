@@ -31,6 +31,9 @@ jobs:
         env:
           # config.json을 고쳐서 실행된 경우: 새 종목만 바로 받음 (1~2분). 예약·수동 실행은 전체 갱신.
           ONLY_NEW: ${{ github.event_name == 'push' && '1' || '' }}
+      - name: 실적 발표일 받기 (실패해도 가격 데이터 저장은 계속)
+        run: python scripts/update_earnings.py
+        continue-on-error: true
       - name: Save data to repository
         run: |
           git config user.name "chart-data-bot"
