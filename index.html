@@ -824,7 +824,9 @@ function aggIntra(intra, m){
   for (const b of intra){
     const d = new Date(b.t), k0 = dayKey(b.t), mins = d.getHours() * 60 + d.getMinutes();
     if (k0 !== dk){ dk = k0; m0 = mins; }
-    const k = k0 * 1000 + Math.floor((mins - m0) / m);
+    /* 60분처럼 30분보다 긴 봉은 장 구분 경계(09:30·16:00)를 넘지 않게 묶음 (장전 …08:30~09:30, 장중 09:30~, 장후 16:00~) */
+    const k = m > 30 ? k0 * 1000 + (mins < 570 ? 100 + Math.floor((mins - 570) / m) : mins >= 960 ? 600 + Math.floor((mins - 960) / m) : 300 + Math.floor((mins - 570) / m))
+                     : k0 * 1000 + Math.floor((mins - m0) / m);
     if (k !== key){ if (cur) out.push(cur); key = k; cur = {t:b.t, o:b.o, h:b.h, l:b.l, c:b.c, v:b.v}; }
     else { if (b.h > cur.h) cur.h = b.h; if (b.l < cur.l) cur.l = b.l; cur.c = b.c; cur.v += b.v; }
   }
@@ -881,7 +883,16 @@ function seriesFor(T, tf){
     const m = +tf;
     if (!T.intra || !T.intra.length) return {bars:[], err:'nointra'};
     if (T.im > m || m % T.im) return {bars:[], err:'coarse'};
-    return {bars: m === T.im ? T.intra : aggIntra(T.intra, m)};
+    let base = T.intra;
+    if (!T.demo && T.im === 30){
+      const L = T.x5;
+      if (!L) liveIntraLoad(T.sym, '5', true);
+      else if (L.bars.length){
+        const lastT = base[base.length - 1].t, add = L.bars.filter(b => b.t >= lastT + 30 * 60000);
+        if (add.length) base = base.concat(aggIntra(add, 30).map(b => ({...b, live:true})));
+      }
+    }
+    return {bars: m === T.im ? base : aggIntra(base, m)};
   }
   const daily = dailyOf(T);
   if (!daily) return {bars:[], err:'nodata'};
@@ -4045,7 +4056,7 @@ async function liveIntraLoad(sym, tf, quiet){
   const old = T['x' + tf];
   if (!bars || !bars.length){ if (!old || !old.bars.length) T['x' + tf] = {bars:[], err:err || '데이터 없음', at:Date.now()}; }
   else T['x' + tf] = {bars, err:'', at:Date.now()};
-  if (sym === S.sym && S.tf === tf){
+  if (sym === S.sym && (S.tf === tf || (tf === '5' && (S.tf === '30' || S.tf === '60')))){
     const first = !old || !old.bars.length, n0 = R.n, atEnd = view.end >= R.n - 1;
     rebuild(); syncBar();
     if (first) resetView(); else { if (atEnd && R.n > n0) view.end += R.n - n0; inv(); }
@@ -4103,6 +4114,7 @@ async function rtPoll(){
     }
     rt.q = q; rt.err = ''; rt.at = Date.now();
     if (isLiveTf(S.tf)) liveIntraLoad(S.sym, S.tf, true);
+    else if (S.tf === '30' || S.tf === '60') liveIntraLoad(S.sym, '5', true);
     const cur = rtApply();
     if (cur){
       const n0 = R.n, atEnd = view.end >= R.n - 1;
@@ -4122,7 +4134,10 @@ async function rtPoll(){
 function startRealtime(){
   rtPoll();
   /* 실시간 시세가 끊겨도 1분·5분 차트는 따로 1분마다 다시 받음 */
-  setInterval(() => { if (isLiveTf(S.tf) && rtWindow() && !document.hidden && (!tickers[S.sym] || !tickers[S.sym]['x' + S.tf] || Date.now() - tickers[S.sym]['x' + S.tf].at > 55000)) liveIntraLoad(S.sym, S.tf, true); }, 20000);
+  setInterval(() => {
+    const lt = isLiveTf(S.tf) ? S.tf : (S.tf === '30' || S.tf === '60') ? '5' : null;
+    if (lt && rtWindow() && !document.hidden && (!tickers[S.sym] || !tickers[S.sym]['x' + lt] || Date.now() - tickers[S.sym]['x' + lt].at > 55000)) liveIntraLoad(S.sym, lt, true);
+  }, 20000);
   rt.timer = setInterval(() => { if (rtWindow() && !document.hidden) rtPoll(); }, RT_EVERY);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - rt.at > RT_EVERY) rtPoll(); });
   window.addEventListener('online', rtPoll);

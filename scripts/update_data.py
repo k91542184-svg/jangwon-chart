@@ -112,7 +112,7 @@ for sym in targets:
 
     if WANT_M30:
         try:
-            m = history(sym, period="60d", interval="30m")
+            m = history(sym, period="60d", interval="30m", prepost=True)  # 장전·장후 포함
             if m is not None:
                 new_rows = to_rows(m, "%Y-%m-%d %H:%M")
                 p = DATA / "m30" / f"{sym}.json"
