@@ -1191,7 +1191,11 @@ function kjForChart(){
   list.forEach(e => { if (e.tf !== S.tf) return; const i = at.get(e.t); if (i == null) return; (by[i] = by[i] || []).push(e); any = true; });
   return any ? by : null;
 }
+/* 이름표 위치: 옮긴 적이 있으면 e.lo(붙은 봉에서 몇 봉 옆) · e.lp(가격 높이)에 그림, 아니면 봉 위·아래 자동 배치 [장원 2026-12-04: 마우스 드래그로 이동] */
+let kjBoxes = [];
+const kjHit = p => { for (let k = kjBoxes.length - 1; k >= 0; k--){ const B = kjBoxes[k]; if (p.x >= B.x - 2 && p.x <= B.x + B.w + 2 && p.y >= B.y - 2 && p.y <= B.y + B.h + 2) return B; } return null; };
 function drawKJ(g, i0, i1){
+  kjBoxes = [];
   if (!S.kj || !R.kj) return;
   const placed = [];
   ctx.font = `600 10px ${FONT}`; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
@@ -1202,10 +1206,19 @@ function drawKJ(g, i0, i1){
       let y = side === 'buy' ? yP(b.l) + 7 : yP(b.h) - 7 - 15;
       es.filter(e => e.side === side).forEach(e => {
         const t = e.name, w = ctx.measureText(t).width + 8, h = 15;
+        const col = side === 'buy' ? C.up : C.down;
+        if (e.lp != null){
+          const mx = xOf(i + (e.lo || 0), g), my = yP(e.lp), mlx = mx - w / 2, mly = my - h / 2;
+          kjBoxes.push({e, i, x:mlx, y:mly, w, h, cx:mx, cy:my});
+          ctx.fillStyle = C.panel; ctx.strokeStyle = col; ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.roundRect ? ctx.roundRect(mlx + 0.5, mly + 0.5, w, h, 3) : ctx.rect(mlx + 0.5, mly + 0.5, w, h); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = col; ctx.fillText(t, mlx + 4, my + 1);
+          return;
+        }
         const lx = Math.max(2, Math.min(g.pw - w - 2, x - w / 2));
         for (let k = 0; k < 8; k++){ if (!placed.some(P => lx < P[0] + P[2] + 2 && lx + w + 2 > P[0] && y < P[1] + P[3] + 2 && y + h + 2 > P[1])) break; y += d * (h + 2); }
         placed.push([lx, y, w, h]);
-        const col = side === 'buy' ? C.up : C.down;
+        kjBoxes.push({e, i, x:lx, y, w, h, cx:lx + w / 2, cy:y + h / 2});
         ctx.fillStyle = C.panel; ctx.strokeStyle = col; ctx.lineWidth = 1;
         ctx.beginPath(); ctx.roundRect ? ctx.roundRect(lx + 0.5, y + 0.5, w, h, 3) : ctx.rect(lx + 0.5, y + 0.5, w, h); ctx.fill(); ctx.stroke();
         ctx.fillStyle = col; ctx.fillText(t, lx + 4, y + h / 2 + 1);
@@ -2255,6 +2268,8 @@ cv.addEventListener('pointerdown', e => {
     act = {type:'drawNew'}; touchCross = null; inv(); return;
   }
   measure = null;
+  const kb = p.y < M.top + M.h ? kjHit(p) : null;
+  if (kb){ act = {type:'kjmove', B:kb, dx:p.x - kb.cx, dy:p.y - kb.cy, x0:p.x, y0:p.y, moved:false}; touchCross = null; inv(); return; }
   const hit = hitTest(p, g, touch ? 14 : 7);
   if (hit && hit.d.lock){ sel = hit.d.id; refreshToolState(); }
   else if (hit){
@@ -2306,6 +2321,12 @@ cv.addEventListener('pointermove', e => {
         else if (act.d.type === 'position' && act.h === 1){ const st = posStop(act.d), a = anchorFromPt(p, g, S.magnet); act.d.stop = st; act.d.p1 = a; }
         else act.d['p' + act.h] = anchorFromPt(p, g, S.magnet);
         break;
+      case 'kjmove':
+        if (!act.moved && Math.hypot(p.x - act.x0, p.y - act.y0) < 3) break;
+        act.moved = true;
+        act.B.e.lo = idxOfX(p.x - act.dx, g) - act.B.i;
+        act.B.e.lp = priceOfY(clamp(p.y - act.dy, M.top, M.top + M.h));
+        break;
       case 'move': {
         act.changed = true;
         const step = Math.round(idxOfX(p.x, g) - act.i0), dp = priceOfY(p.y) - act.p0;
@@ -2323,7 +2344,7 @@ cv.addEventListener('pointermove', e => {
     else pending.d.p2 = anchorFromPt(p, g, S.magnet);
   }
   if (e.pointerType === 'mouse'){
-    cv.style.cursor = replay.picking || tool !== 'cursor' ? 'crosshair' : sepAt(p, g) > 0 ? 'row-resize' : p.x >= g.pw ? 'ns-resize' : p.y >= g.bottom ? 'ew-resize' : (hitTest(p, g, 7) ? 'move' : 'default');
+    cv.style.cursor = replay.picking || tool !== 'cursor' ? 'crosshair' : sepAt(p, g) > 0 ? 'row-resize' : p.x >= g.pw ? 'ns-resize' : p.y >= g.bottom ? 'ew-resize' : ((p.y < M.top + M.h && kjHit(p)) || hitTest(p, g, 7) ? 'move' : 'default');
   }
   inv();
 });
@@ -2342,6 +2363,7 @@ function endPointer(e){
   } else if (a.type === 'chanOff' && pending) advance();
   else if ((a.type === 'handle' || a.type === 'move') && a.changed){ undoStack.push(a.snap); redoStack = []; syncUndo(); saveDrawings(); }
   else if (a.type === 'paneSize') saveSettings();
+  else if (a.type === 'kjmove' && a.moved) saveKjm();
   else if (a.type === 'pan' && a.touch && !a.moved && e.type === 'pointerup') touchCross = touchCross ? null : p;
   inv();
 }
