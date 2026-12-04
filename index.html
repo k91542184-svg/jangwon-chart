@@ -1720,6 +1720,7 @@ function draw(){
   /* main pane */
   ctx.save(); ctx.beginPath(); ctx.rect(0, M.top, g.pw, M.h); ctx.clip();
   /* 더블차트 (KJC 판독차트와 같은 방식) [장원 2026-12-04: 일봉에서만]: 1일 봉 위에 월봉 몸통(월 시가~월 종가)을 박스로 — 월양봉 빨강 / 월음봉 파랑 */
+  const dblBoxes = [];
   if (S.dbl && S.tf === 'D'){
     const mk = t => { const d = new Date(t); return d.getFullYear() * 12 + d.getMonth(); };
     const a = Math.max(0, Math.floor(i0)), z = Math.min(n - 1, Math.ceil(i1));
@@ -1730,6 +1731,9 @@ function draw(){
       while (e + 1 < n && mk(raw[e + 1].t) === k) e++;
       const mo = raw[s].o, mc = raw[e].c, up = mc >= mo;
       const y1 = yP(Math.max(mo, mc)), y2 = yP(Math.min(mo, mc)), x = xOf(s, g) - bw / 2, w = (e - s + 1) * bw, h = Math.max(1, y2 - y1);
+      /* 마우스 올렸을 때 보일 그 달 등락률 = 전월 종가 대비 이번 달 종가 (전월 데이터가 없으면 월 시가 대비) [장원 2026-12-04] */
+      const pc = s > 0 ? raw[s - 1].c : mo;
+      dblBoxes.push({x, y1, w, h, t:raw[s].t, pct:(mc - pc) / pc * 100, up:mc >= pc, mo, mc, pc, hasPrev:s > 0});
       ctx.fillStyle = up ? 'rgba(235,70,70,.20)' : 'rgba(60,110,235,.20)'; ctx.fillRect(x, y1, w, h);
       ctx.strokeStyle = up ? '#E03131' : '#1C6FD8'; ctx.globalAlpha = .35; ctx.lineWidth = 1; ctx.strokeRect(x + .5, y1 + .5, w - 1, Math.max(1, h - 1)); ctx.globalAlpha = 1;
       i = e + 1;
@@ -1828,6 +1832,25 @@ function draw(){
     ctx.fillText(t, g.pw - 6, y - 2);
   });
   drawKJ(g, i0, i1);
+  /* 더블차트 박스에 마우스를 올리면 그 달 등락률 표시 */
+  if (crossOn && dblBoxes.length && !act){
+    const B = dblBoxes.find(b => cp.x >= b.x && cp.x <= b.x + b.w && cp.y >= b.y1 - 2 && cp.y <= b.y1 + b.h + 2);
+    if (B){
+      const d = new Date(B.t), col = B.up ? '#E03131' : '#1C6FD8';
+      const l1 = `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')} 월봉  ${B.pct >= 0 ? '+' : ''}${B.pct.toFixed(2)}%`;
+      const l2 = `${B.hasPrev ? '전월 종가 ' + fp(B.pc) + ' → ' : '월 시가 ' + fp(B.mo) + ' → '}종가 ${fp(B.mc)}`;
+      ctx.font = `600 12px ${FONT}`; const w1 = ctx.measureText(l1).width;
+      ctx.font = `11px ${FONT}`; const w2 = ctx.measureText(l2).width;
+      const bw2 = Math.max(w1, w2) + 14, bh = 38;
+      let bx = clamp(B.x + B.w / 2 - bw2 / 2, 4, g.pw - bw2 - 4), by = B.y1 - bh - 6;
+      if (by < M.top + 2) by = B.y1 + B.h + 6;
+      ctx.fillStyle = C.panel; ctx.strokeStyle = col; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.roundRect ? ctx.roundRect(bx + 0.5, by + 0.5, bw2, bh, 4) : ctx.rect(bx + 0.5, by + 0.5, bw2, bh); ctx.fill(); ctx.stroke();
+      ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.font = `600 12px ${FONT}`; ctx.fillStyle = col; ctx.fillText(l1, bx + 7, by + 12);
+      ctx.font = `11px ${FONT}`; ctx.fillStyle = C.muted; ctx.fillText(l2, bx + 7, by + 27);
+    }
+  }
   /* events (직접 넣은 것 + 자동으로 받은 실적 발표일) */
   evList(S.sym).forEach(ev => {
     const x = xOf(timeToIdx(ev.t), g); if (x < -10 || x > g.pw + 10) return;
