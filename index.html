@@ -59,6 +59,7 @@ button{cursor:pointer}
 .seg button.on{background:var(--accent);color:var(--accent-ink);font-weight:500}
 .seg button.na{color:var(--muted)}
 .seg button.na.on{color:var(--accent-ink)}
+.seg.maset{margin:0 6px 0 1px}.seg.maset button{height:24px;padding:0 8px;font-size:12px}
 .spacer{flex:1 0 6px}
 .lbl{color:var(--muted);font-size:12px;white-space:nowrap;flex:none}
 #indbar{padding:4px 8px;gap:2px}
@@ -394,6 +395,7 @@ kbd{font-family:inherit;font-size:11px;border:1px solid var(--line);border-botto
   <div class="strip" id="indbar" role="group" aria-label="지표 켜고 끄기">
     <button class="chip" data-chip="vol">거래량</button>
     <button class="chip" data-chip="ma">이평선</button>
+    <span class="seg maset" id="maSetSeg" role="group" aria-label="이평선 묶음"></span>
     <button class="chip" data-chip="bb">볼린저</button>
     <button class="chip" data-chip="vp">매물대 VP</button>
     <button class="chip" data-chip="ichi">일목균형표</button>
@@ -653,6 +655,13 @@ const DEF = {
     {on:false,t:'SMA', p:120, c:'#3b82f6', w:2},
     {on:false,t:'SMA', p:240, c:'#94a3b8', w:2}
   ],
+  /* 이평선 묶음: 위쪽 지표 줄에서 한 번에 바꿔 끼움. 묶음마다 설정 화면에서 고친 색·기간이 따로 저장됩니다 */
+  maSet:'ema',
+  maSets:{
+    ema:[{on:true,t:'EMA',p:8,c:'#f59e0b',w:1.5},{on:true,t:'EMA',p:13,c:'#ec4899',w:1.5},{on:true,t:'EMA',p:21,c:'#06b6d4',w:1.5},{on:true,t:'EMA',p:55,c:'#8b5cf6',w:2}],
+    ma:[{on:true,t:'SMA',p:5,c:'#111827',w:1.5},{on:true,t:'SMA',p:20,c:'#dc2626',w:1.5},{on:true,t:'SMA',p:60,c:'#16a34a',w:2},{on:true,t:'SMA',p:120,c:'#f97316',w:2},{on:true,t:'SMA',p:240,c:'#9333ea',w:2}],
+    custom:[{on:true,t:'EMA',p:8,c:'#f59e0b',w:1.5}]
+  },
   bb:{on:false, p:20, k:2, c:'#64748b'},
   vp:{on:true, rows:24, va:70},
   vwap:{on:true, c:'#e879f9'},
@@ -682,6 +691,9 @@ if (!['candle','hollow','bar','ha','line','area'].includes(S.type)) S.type = 'ca
 if (S.draw.dash){ if (S.draw.ls === 'solid') S.draw.ls = 'dash'; S.draw.dash = false; }
 if (!['solid','dash','dot','dashdot'].includes(S.draw.ls)) S.draw.ls = 'solid';
 const saveSettings = () => LS.set('jwc2.settings', S);
+/* 처음 한 번: 지금 쓰던 이평선은 '내 설정' 묶음으로 그대로 보관하고 화면도 그대로 둠 */
+if (!storedS.maSet && Array.isArray(storedS.ma)){ S.maSet = 'custom'; S.maSets.custom = JSON.parse(JSON.stringify(S.ma)); saveSettings(); }
+const MASETS = [['ema','EMA','EMA 8·13·21·55'], ['ma','MA','단순 이동평균 5·20·60·120·240'], ['custom','내 설정','설정 화면에서 직접 고른 이평선']];
 /* 천기누설 차트와 같은 캔들 색으로 한 번 바꿉니다 (이후에는 설정에서 고른 색 유지) */
 if (!LS.get('jwc2.novaScheme', false)){ S.scheme = 'nova'; saveSettings(); LS.set('jwc2.novaScheme', true); }
 
@@ -2208,6 +2220,7 @@ function syncBar(){
   $('#rangeSeg').innerHTML = rangesFor().map(([k, n]) => `<button data-range="${k}">${n}</button>`).join('');
   $('#typeSel').value = S.type;
   $('#symBtn').textContent = S.sym ? `${S.sym}${NAMES[S.sym] ? ' · ' + NAMES[S.sym] : ''}` : '종목 찾기';
+  $('#maSetSeg').innerHTML = MASETS.map(([k, n, t]) => `<button data-maset="${k}" class="${S.maOn && S.maSet === k ? 'on' : ''}" title="${t}">${n}</button>`).join('');
   const chips = {vol:S.vol, ma:S.maOn, bb:S.bb.on, vp:S.vp.on, vwap:S.vwap.on, ichi:S.ichi.on};
   document.querySelectorAll('[data-chip]').forEach(b => b.classList.toggle('on', !!chips[b.dataset.chip]));
   document.querySelectorAll('[data-sub]').forEach(b => b.classList.toggle('on', S.subs.includes(b.dataset.sub)));
@@ -2241,7 +2254,12 @@ $('#rangeSeg').addEventListener('click', e => {
   view.bw = clampBw(g.pw / (n - start + 4)); view.end = n - 1 + 3; view.fix = null; syncBar(); inv();
 });
 $('#indbar').addEventListener('click', e => {
-  const c = e.target.closest('[data-chip]'), sb = e.target.closest('[data-sub]');
+  const c = e.target.closest('[data-chip]'), sb = e.target.closest('[data-sub]'), ms = e.target.closest('[data-maset]');
+  if (ms){
+    const k = ms.dataset.maset;
+    if (k !== S.maSet){ S.maSets[S.maSet] = JSON.parse(JSON.stringify(S.ma)); S.maSet = k; S.ma = JSON.parse(JSON.stringify(S.maSets[k] || [])); }
+    S.maOn = true; saveSettings(); rebuild(); syncBar(); renderQuote(); inv(); return;
+  }
   if (c){
     const k = c.dataset.chip;
     if (k === 'vol') S.vol = !S.vol; else if (k === 'ma') S.maOn = !S.maOn; else if (k === 'bb') S.bb.on = !S.bb.on;
@@ -2854,7 +2872,7 @@ function buildSet(){
   const chk = (k, text) => `<label><input type="checkbox" data-k="${k}"${getK(k) ? ' checked' : ''}> ${text}</label>`;
   const col = k => `<input type="color" data-k="${k}" value="${getK(k)}" aria-label="색상">`;
   const wSel = k => `<select data-k="${k}" aria-label="굵기">${[1, 1.5, 2, 2.5, 3, 4].map(w => `<option value="${w}"${+getK(k) === w ? ' selected' : ''}>${w}px</option>`).join('')}</select>`;
-  let h = `<h4>이동평균선 (색상·굵기·기간 조절)</h4>`;
+  let h = `<h4>이동평균선 (색상·굵기·기간 조절) · 지금 고치는 묶음: ${(MASETS.find(x => x[0] === S.maSet) || ['', '내 설정'])[1]}</h4>`;
   S.ma.forEach((m, i) => {
     h += `<div class="srow">${chk(`ma.${i}.on`, '')}<select data-k="ma.${i}.t" aria-label="종류"><option${m.t === 'EMA' ? ' selected' : ''}>EMA</option><option${m.t === 'SMA' ? ' selected' : ''}>SMA</option></select>
       <span class="mut">기간</span>${nIn(`ma.${i}.p`, 1, 1000)} ${col(`ma.${i}.c`)} ${wSel(`ma.${i}.w`)}<button class="rm" data-marm="${i}" aria-label="이 선 지우기">✕</button></div>`;
