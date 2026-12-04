@@ -101,6 +101,18 @@ button{cursor:pointer}
 /* watchlist */
 #wl{flex:none;width:258px;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
 #quote{flex:none;width:236px;background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0;overflow-y:auto}
+#kjp{flex:none;width:318px;background:var(--panel);border-left:1px solid var(--line);min-height:0;overflow-y:auto;padding:6px 10px 14px;font-size:12px}
+#kjp .kjh{display:flex;align-items:center;justify-content:space-between}
+#kjp h3{margin:4px 0;font-size:13px;font-weight:600}
+#kjp .mut{color:var(--muted);font-size:11px;margin:2px 0 6px}
+#kjp .kjt{width:100%;border-collapse:collapse;table-layout:fixed}
+#kjp .kjt th,#kjp .kjt td{border-bottom:1px solid var(--line);padding:4px 3px;vertical-align:top;text-align:left;line-height:1.3;font-size:11px}
+#kjp .kjt th{color:var(--muted);font-weight:500}
+#kjp .kjt .dt{width:62px}#kjp .kjt .bt{width:58px;text-align:right;white-space:nowrap}
+#kjp .kjt .nt{display:block;color:var(--muted);font-size:10px;word-break:break-all}
+#kjp .kjt button{border:0;background:transparent;color:var(--muted);font-size:11px;padding:0 2px}
+#kjp .kjt button:hover{color:var(--ink)}
+#kjp .b{color:var(--up)}#kjp .s{color:var(--down)}
 .closed{display:none!important}
 .phead{display:flex;align-items:center;gap:6px;padding:8px 8px 6px;border-bottom:1px solid var(--line)}
 .phead select{flex:1;min-width:0;height:30px;border:1px solid var(--line);border-radius:6px;background:var(--panel2);padding:0 6px;font-weight:500}
@@ -352,6 +364,7 @@ kbd{font-family:inherit;font-size:11px;border:1px solid var(--line);border-botto
   #wl,#quote{position:absolute;top:0;bottom:0;z-index:20;box-shadow:0 0 28px rgba(0,0,0,.25)}
   #wl{left:0;width:min(290px,86vw)}
   #quote{right:0;width:min(270px,86vw)}
+  #kjp{position:absolute;top:0;bottom:0;right:0;z-index:21;width:min(318px,92vw);box-shadow:0 0 28px rgba(0,0,0,.25)}
 }
 @media (max-width:720px){
   #body{flex-direction:column}
@@ -404,6 +417,7 @@ kbd{font-family:inherit;font-size:11px;border:1px solid var(--line);border-botto
     <button class="chip" data-chip="ichi">일목균형표</button>
     <button class="chip" data-chip="vwap" title="분봉에서만 표시">VWAP</button>
     <button class="chip" id="cmpBtn">비교 종목</button>
+    <button class="chip" data-chip="kj" title="직접 넣은 김종철 기법 보기 (차트 봉을 오른쪽 클릭해서 넣기)">김종철 기법</button>
     <span class="vsep"></span>
     <span class="lbl">보조지표</span>
     <button class="chip" data-sub="rsi">RSI</button>
@@ -477,6 +491,7 @@ kbd{font-family:inherit;font-size:11px;border:1px solid var(--line);border-botto
       <div id="toast" role="status"></div>
     </main>
     <aside id="quote" aria-label="시세창"></aside>
+    <aside id="kjp" class="closed" aria-label="김종철 기법 (직접 입력)"></aside>
   </div>
 </div>
 <div class="menu" id="folderMenu" hidden>
@@ -576,6 +591,18 @@ kbd{font-family:inherit;font-size:11px;border:1px solid var(--line);border-botto
   </div>
 </div>
 
+<div class="ov" id="kjOv" role="dialog" aria-modal="true" aria-labelledby="kjTitle">
+  <div class="dlg sm">
+    <h3 id="kjTitle">김종철 기법 넣기</h3>
+    <p id="kjWhen"></p>
+    <div class="field"><label for="kjName">기법 이름</label><input id="kjName" maxlength="30" autocomplete="off"></div>
+    <div class="field"><label>구분</label><div class="seg" id="kjSide" style="align-self:flex-start"><button type="button" data-side="buy">매수</button><button type="button" data-side="sell">매도</button></div></div>
+    <div class="field"><label for="kjNote">메모</label><input id="kjNote" maxlength="80" autocomplete="off"></div>
+    <p class="err" id="kjErr"></p>
+    <div class="actions"><button class="btn danger" id="kjDel" hidden>삭제</button><button class="btn" data-close>취소</button><button class="btn primary" id="kjOk">저장</button></div>
+  </div>
+</div>
+
 <div class="ov" id="askOv" role="dialog" aria-modal="true" aria-labelledby="askTitle">
   <div class="dlg sm">
     <h3 id="askTitle"></h3>
@@ -668,6 +695,7 @@ const DEF = {
   bb:{on:false, p:20, k:2, c:'#64748b'},
   vp:{on:true, rows:24, va:70},
   vwap:{on:true, c:'#e879f9'},
+  kj:false,
   ichi:{on:false, t:9, k:26, s:52, ct:'#2563eb', ck:'#dc2626', cl:'#a855f7', lag:true},
   legendMin:false,
   volma:{on:true, p:20, c:'#94a3b8'},
@@ -750,6 +778,9 @@ const EXT_ICON = {none:'━', left:'◂━', right:'━▸', both:'◂━▸'};
 const pop = {open:false, sec:'all', key:'', anchor:null, side:'up', at:null, live:false};
 let events = LS.get('jwc2.events', {});
 const saveEvents = () => LS.set('jwc2.events', events);
+/* 직접 넣은 김종철 기법: 종목별 [{id, t:봉 시각, tf:봉 주기, name, side:'buy'|'sell', note}] */
+let kjm = LS.get('jwc2.kjm', {});
+const saveKjm = () => LS.set('jwc2.kjm', kjm);
 const SUBS = {rsi:'RSI', psy:'심리도', macd:'MACD', stoch:'스토캐스틱', adx:'ADX·DMI', atr:'ATR', obv:'OBV'};
 const CMP_COLORS = ['#f97316', '#0ea5e9', '#a3e635'];
 
@@ -1149,13 +1180,103 @@ function darvasBox(bars, K){
   }
   return last;
 }
+/* ===== 김종철 기법 — 직접 입력 [장원 2026-12-04: 차트 봉 오른쪽 클릭 → 기법 이름·매수/매도·메모 입력, 이름표 + 오른쪽 목록표] =====
+   넣은 봉 주기(1일·7일·30분 등)의 차트에만 표시 */
+function kjForChart(){
+  const list = kjm[S.sym]; if (!list || !list.length || !R.n) return null;
+  const at = new Map(); R.raw.forEach((b, i) => at.set(b.t, i));
+  const by = {}; let any = false;
+  list.forEach(e => { if (e.tf !== S.tf) return; const i = at.get(e.t); if (i == null) return; (by[i] = by[i] || []).push(e); any = true; });
+  return any ? by : null;
+}
+function drawKJ(g, i0, i1){
+  if (!S.kj || !R.kj) return;
+  const placed = [];
+  ctx.font = `600 10px ${FONT}`; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+  for (let i = Math.max(0, Math.floor(i0)); i <= Math.min(R.n - 1, Math.ceil(i1)); i++){
+    const es = R.kj[i]; if (!es) continue;
+    const b = R.raw[i], x = xOf(i, g);
+    [['buy', 1], ['sell', -1]].forEach(([side, d]) => {
+      let y = side === 'buy' ? yP(b.l) + 7 : yP(b.h) - 7 - 15;
+      es.filter(e => e.side === side).forEach(e => {
+        const t = e.name, w = ctx.measureText(t).width + 8, h = 15;
+        const lx = Math.max(2, Math.min(g.pw - w - 2, x - w / 2));
+        for (let k = 0; k < 8; k++){ if (!placed.some(P => lx < P[0] + P[2] + 2 && lx + w + 2 > P[0] && y < P[1] + P[3] + 2 && y + h + 2 > P[1])) break; y += d * (h + 2); }
+        placed.push([lx, y, w, h]);
+        const col = side === 'buy' ? C.up : C.down;
+        ctx.fillStyle = C.panel; ctx.strokeStyle = col; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.roundRect ? ctx.roundRect(lx + 0.5, y + 0.5, w, h, 3) : ctx.rect(lx + 0.5, y + 0.5, w, h); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = col; ctx.fillText(t, lx + 4, y + h / 2 + 1);
+        y += d * (h + 2);
+      });
+    });
+  }
+}
+function kjLegend(i){
+  const es = S.kj && R.kj && R.kj[i]; if (!es) return '';
+  return es.map(e => `<span class="tag" style="color:${e.side === 'buy' ? 'var(--up)' : 'var(--down)'}">${esc(e.name)} ${e.side === 'buy' ? '매수' : '매도'}${e.note ? ' · ' + esc(e.note) : ''}</span>`).join('');
+}
+const kjWhen = e => `${fmtFull(e.t)} · ${TFN[e.tf] || e.tf}`;
+function renderKJ(){
+  const el = $('#kjp'); if (!el) return;
+  el.classList.toggle('closed', !S.kj);
+  if (!S.kj) return;
+  const list = (kjm[S.sym] || []).slice().sort((a, b) => b.t - a.t);
+  let h = `<div class="kjh"><h3>김종철 기법 · ${esc(S.sym || '')}</h3><button class="icon" id="kjClose" aria-label="기법 목록 닫기">×</button></div><p class="mut">차트의 봉을 오른쪽 클릭 → ‘이 봉에 김종철 기법 넣기’로 입력합니다. 넣은 봉 주기의 차트에만 표시됩니다.</p>`;
+  if (!list.length) h += `<p class="mut">아직 넣은 기법이 없습니다.</p>`;
+  else {
+    h += `<table class="kjt"><thead><tr><th class="dt">날짜</th><th>기법 · 메모</th><th class="bt"></th></tr></thead><tbody>`;
+    list.forEach(e => {
+      h += `<tr><td class="dt">${esc(fmtFull(e.t))}<span class="nt">${esc(TFN[e.tf] || e.tf)}</span></td><td class="${e.side === 'buy' ? 'b' : 's'}"><b>${esc(e.name)}</b> ${e.side === 'buy' ? '매수' : '매도'}${e.note ? `<span class="nt">${esc(e.note)}</span>` : ''}</td><td class="bt"><button data-kjed="${e.id}">수정</button><button data-kjrm="${e.id}">삭제</button></td></tr>`;
+    });
+    h += `</tbody></table>`;
+  }
+  el.innerHTML = h;
+}
+let kjEdit = null;
+function openKJ(e){
+  kjEdit = e;
+  $('#kjTitle').textContent = e.id ? '김종철 기법 고치기' : '김종철 기법 넣기';
+  $('#kjWhen').textContent = `${S.sym} · ${kjWhen(e)}`;
+  $('#kjName').value = e.name || ''; $('#kjNote').value = e.note || ''; $('#kjErr').textContent = '';
+  document.querySelectorAll('#kjSide [data-side]').forEach(b => b.classList.toggle('on', b.dataset.side === e.side));
+  $('#kjDel').hidden = !e.id;
+  openOv('#kjOv'); setTimeout(() => $('#kjName').focus(), 30);
+}
+function kjRefresh(){ R.kj = kjForChart(); renderKJ(); inv(); }
+$('#kjSide').addEventListener('click', e => { const b = e.target.closest('[data-side]'); if (!b || !kjEdit) return; kjEdit.side = b.dataset.side; document.querySelectorAll('#kjSide [data-side]').forEach(x => x.classList.toggle('on', x === b)); });
+$('#kjOk').addEventListener('click', () => {
+  if (!kjEdit) return;
+  const name = $('#kjName').value.trim().slice(0, 30), note = $('#kjNote').value.trim().slice(0, 80);
+  if (!name){ $('#kjErr').textContent = '기법 이름을 입력하세요.'; $('#kjName').focus(); return; }
+  if (kjEdit.side !== 'buy' && kjEdit.side !== 'sell'){ $('#kjErr').textContent = '매수 또는 매도를 고르세요.'; return; }
+  const list = kjm[kjEdit.sym] = kjm[kjEdit.sym] || [];
+  if (kjEdit.id){ const x = list.find(y => y.id === kjEdit.id); if (x){ x.name = name; x.side = kjEdit.side; x.note = note; } }
+  else { list.push({id:uid(), t:kjEdit.t, tf:kjEdit.tf, name, side:kjEdit.side, note}); if (!S.kj){ S.kj = true; saveSettings(); syncBar(); } }
+  saveKjm(); kjEdit = null; $('#kjOv').classList.remove('open'); kjRefresh();
+});
+['#kjName', '#kjNote'].forEach(s => $(s).addEventListener('keydown', e => { if (e.key === 'Enter') $('#kjOk').click(); }));
+async function kjRemove(sym, id){
+  const x = (kjm[sym] || []).find(y => y.id === id); if (!x) return;
+  const ok = await ask('기법 삭제', `${x.name} (${kjWhen(x)})을(를) 지울까요?`, null, '삭제'); if (!ok) return;
+  kjm[sym] = kjm[sym].filter(y => y.id !== id); if (!kjm[sym].length) delete kjm[sym];
+  saveKjm(); kjRefresh();
+}
+$('#kjDel').addEventListener('click', () => { const e = kjEdit; if (!e || !e.id) return; $('#kjOv').classList.remove('open'); kjEdit = null; kjRemove(e.sym, e.id); });
+$('#kjp').addEventListener('click', e => {
+  if (e.target.closest('#kjClose')){ S.kj = false; saveSettings(); kjRefresh(); syncBar(); return; }
+  const ed = e.target.closest('[data-kjed]'), rm = e.target.closest('[data-kjrm]');
+  if (ed){ const x = (kjm[S.sym] || []).find(y => y.id === ed.dataset.kjed); if (x) openKJ({...x, sym:S.sym}); }
+  else if (rm) kjRemove(S.sym, rm.dataset.kjrm);
+});
+
 function rebuild(){
   const T = tickers[S.sym];
   const {bars:full, err} = seriesFor(T, S.tf);
   let bars = full;
   if (replay.on && full.length > 2){ replay.idx = clamp(replay.idx, 1, full.length - 1); bars = full.slice(0, replay.idx + 1); }
   R = {raw:bars, full, n:bars.length, err};
-  if (!bars.length) return;
+  if (!bars.length){ R.kj = null; renderKJ(); return; }
   const closes = bars.map(b => b.c);
   R.disp = S.type === 'ha' ? heikin(bars) : bars;
   R.closes = closes;
@@ -1180,6 +1301,7 @@ function rebuild(){
   });
   const n = bars.length, src = full.length > 1 ? full : bars;
   R.avg = src.length > 1 ? (src[src.length - 1].t - src[0].t) / (src.length - 1) : 86400000;
+  R.kj = kjForChart(); renderKJ();
 }
 
 /* ================= geometry ================= */
@@ -1674,6 +1796,7 @@ function draw(){
     ctx.font = `600 11px ${FONT}`; ctx.textAlign = 'right'; ctx.textBaseline = 'bottom'; ctx.fillStyle = c;
     ctx.fillText(t, g.pw - 6, y - 2);
   });
+  drawKJ(g, i0, i1);
   /* events (직접 넣은 것 + 자동으로 받은 실적 발표일) */
   evList(S.sym).forEach(ev => {
     const x = xOf(timeToIdx(ev.t), g); if (x < -10 || x > g.pw + 10) return;
@@ -1903,6 +2026,7 @@ function renderLegend(i, cmpS, first){
   const inSpan = ev => { if (S.tf !== 'MM') return periodKey(ev.t, isIntra() ? 'D' : S.tf) === pk; const a = new Date(b.t), z = new Date(b.t2 || b.t); return ev.t >= new Date(a.getFullYear(), a.getMonth(), 1).getTime() && ev.t < new Date(z.getFullYear(), z.getMonth() + 1, 1).getTime(); };
   evList(S.sym).forEach(ev => { if (inSpan(ev)) h += `<span class="tag" style="color:${EV_COL[ev.k]}">${ev.k === 'E' ? '실적' : ev.k === 'D' ? '배당' : '메모'}${ev.note ? ' ' + esc(ev.note) : ''}</span>`; });
   if (isIntra()){ const ss = SESS[sessOf(b.t)]; h += `<span class="tag" style="color:${ss.c}">${ss.n}</span>`; }
+  h += kjLegend(i);
   h += `</div><div class="row"><span>${S.tf === 'MM' && b.mc > 1 ? `${fmtFull(b.t)}~${fmtFull(b.t2)} (${b.mc}개월)` : fmtFull(b.t)}</span><span>시 <b>${fp(b.o)}</b></span><span>고 <b>${fp(b.h)}</b></span><span>저 <b>${fp(b.l)}</b></span><span>종 <b style="color:${col}">${fp(b.c)}</b></span><span style="color:${col}">${sgn(chg)}${fp(chg, b.c)} (${sgn(pct)}${pct.toFixed(2)}%)</span>`;
   if (S.vol) h += `<span class="opt">거래량 <b>${fv(b.v)}</b>${R.volma && R.volma[i] ? ` (평균의 ${(b.v / R.volma[i] * 100).toFixed(0)}%)` : ''}</span>`;
   if (S.legendMin){ legendEl.innerHTML = h + `</div>`; return; }
@@ -2294,7 +2418,7 @@ function syncBar(){
   $('#typeSel').value = S.type;
   $('#symBtn').textContent = S.sym ? `${S.sym}${NAMES[S.sym] ? ' · ' + NAMES[S.sym] : ''}` : '종목 찾기';
   $('#maSetSeg').innerHTML = MASETS.map(([k, n, t]) => `<button data-maset="${k}" class="${S.maOn && S.maSet === k ? 'on' : ''}" title="${t}">${n}</button>`).join('');
-  const chips = {vol:S.vol, ma:S.maOn, bb:S.bb.on, vp:S.vp.on, vwap:S.vwap.on, ichi:S.ichi.on};
+  const chips = {vol:S.vol, ma:S.maOn, bb:S.bb.on, vp:S.vp.on, vwap:S.vwap.on, ichi:S.ichi.on, kj:S.kj};
   document.querySelectorAll('[data-chip]').forEach(b => b.classList.toggle('on', !!chips[b.dataset.chip]));
   document.querySelectorAll('[data-sub]').forEach(b => b.classList.toggle('on', S.subs.includes(b.dataset.sub)));
   $('#cmpBtn').classList.toggle('on', S.cmp.length > 0);
@@ -2336,7 +2460,7 @@ $('#indbar').addEventListener('click', e => {
   if (c){
     const k = c.dataset.chip;
     if (k === 'vol') S.vol = !S.vol; else if (k === 'ma') S.maOn = !S.maOn; else if (k === 'bb') S.bb.on = !S.bb.on;
-    else if (k === 'vp') S.vp.on = !S.vp.on; else if (k === 'ichi') S.ichi.on = !S.ichi.on; else if (k === 'vwap'){ S.vwap.on = !S.vwap.on; if (S.vwap.on && !isIntra()) toast('VWAP은 30분·1시간 차트에서 그려집니다.'); }
+    else if (k === 'vp') S.vp.on = !S.vp.on; else if (k === 'ichi') S.ichi.on = !S.ichi.on; else if (k === 'kj') S.kj = !S.kj; else if (k === 'vwap'){ S.vwap.on = !S.vwap.on; if (S.vwap.on && !isIntra()) toast('VWAP은 30분·1시간 차트에서 그려집니다.'); }
   } else if (sb){
     const k = sb.dataset.sub;
     if (S.subs.includes(k)) S.subs = S.subs.filter(x => x !== k);
@@ -2948,7 +3072,8 @@ async function restoreBackup(j){
   if (j.events && typeof j.events === 'object') for (const k in j.events) if (!events[k] || !events[k].length) events[k] = j.events[k];
   if (j.symColors && typeof j.symColors === 'object') for (const k in j.symColors) if (validSym(k) && !symColors[k] && (SYMCOL.some(c => c[0] === j.symColors[k]) || HEXRE.test(j.symColors[k]))) symColors[k] = j.symColors[k];
   if (j.palette && typeof j.palette === 'object') SYMCOL.forEach(c => { if (HEXRE.test(j.palette[c[0]]) && !HEXRE.test(palette[c[0]])) palette[c[0]] = j.palette[c[0]]; });
-  savePalette(); saveSymColors(); saveFolders(); saveDrawings(); saveEvents();
+  if (j.kjm && typeof j.kjm === 'object') for (const k in j.kjm) if (Array.isArray(j.kjm[k]) && (!kjm[k] || !kjm[k].length)) kjm[k] = j.kjm[k];
+  savePalette(); saveSymColors(); saveFolders(); saveDrawings(); saveEvents(); saveKjm();
 }
 
 /* ================= settings dialog ================= */
@@ -3050,7 +3175,7 @@ $('#saveBtn').addEventListener('click', () => {
 $('#backupBtn').addEventListener('click', () => {
   const list = Object.values(tickers).filter(t => !t.demo).map(t => ({sym:t.sym, d:encB(t.daily), i:encB(t.intra), im:t.im || null}));
   const d = new Date(), stamp = `${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}`;
-  saveFile(`chart-backup-${stamp}.json`, JSON.stringify({app:'jwc-chart', v:4, saved:Date.now(), tickers:list, folders, symColors, palette, drawings, drawStyle, drawFav, events, settings:S}), '백업 파일을 저장했습니다. 다른 기기에서는 ‘데이터 불러오기’에 이 파일을 넣으면 됩니다.');
+  saveFile(`chart-backup-${stamp}.json`, JSON.stringify({app:'jwc-chart', v:4, saved:Date.now(), tickers:list, folders, symColors, palette, drawings, drawStyle, drawFav, events, kjm, settings:S}), '백업 파일을 저장했습니다. 다른 기기에서는 ‘데이터 불러오기’에 이 파일을 넣으면 됩니다.');
 });
 
 /* ================= boot ================= */
@@ -3438,7 +3563,7 @@ $('#dtb').addEventListener('click', async e => {
 
 
 /* ================= context menu ================= */
-const ctxEl = $('#ctx'); let ctxPt = null;
+const ctxEl = $('#ctx'); let ctxPt = null, ctxKj = null;
 cv.addEventListener('pointerdown', () => { ctxEl.hidden = true; }, true);
 cv.addEventListener('contextmenu', e => {
   e.preventDefault(); if (!R.n) return;
@@ -3457,6 +3582,7 @@ cv.addEventListener('contextmenu', e => {
     if (['hline', 'trend', 'ray'].includes(hit.d.type)) h += `<button data-cx="alert">${hit.d.alert ? '알림 끄기' : '알림 켜기'}</button>`;
     h += `<button data-cx="del" class="del">삭제</button><hr>`;
   }
+  if (inMain && p.x >= 0){ const ki = clamp(Math.round(idxOfX(p.x, g)), 0, R.n - 1); ctxKj = ki; h += `<button data-cx="kj">이 봉에 김종철 기법 넣기 (${esc(fmtFull(R.raw[ki].t))})</button><hr>`; } else ctxKj = null;
   if (inMain){ const pr = fp(priceOfY(p.y)); h += `<button data-cx="hl">${pr}에 수평선 긋기</button><button data-cx="hla">${pr}에 알림선 긋기</button><hr>`; }
   h += `<button data-cx="auto">가격 축 자동 맞춤</button><button data-cx="reset">보기 초기화</button>`;
   if (!$('#saveBtn').hidden) h += `<button data-cx="img">차트 이미지 저장</button>`;
@@ -3468,6 +3594,7 @@ cv.addEventListener('contextmenu', e => {
 ctxEl.addEventListener('click', async e => {
   const b = e.target.closest('[data-cx]'); if (!b) return;
   ctxEl.hidden = true; const k = b.dataset.cx, s = selected();
+  if (k === 'kj'){ if (ctxKj != null && R.raw[ctxKj]) openKJ({sym:S.sym, t:R.raw[ctxKj].t, tf:S.tf}); return; }
   if (k === 'clone') cloneSelected();
   else if (k === 'style') openPop('all', null, 'at', {x:parseFloat(ctxEl.style.left), y:parseFloat(ctxEl.style.top)});
   else if (k === 'scopy') copyStyle();
