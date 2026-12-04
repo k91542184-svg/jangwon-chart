@@ -3997,7 +3997,9 @@ function rtRender(){
     return `${strong ? '<span class="dot" style="color:' + col + '">●</span>' : ''}${lab} <b style="color:${col}">${fp(v)}</b> <span style="color:${col}">${p == null ? '' : sgn(p) + p.toFixed(2) + '%'}</span>${tm ? ' <span>' + tm + '</span>' : ''}`;
   };
   const ext = q.ext && /PRE|POST/.test(q.ext.type) ? q.ext : null;
-  if (q.st === 'REG_MKT' && !ext){ el.innerHTML = fmtP(q.c, q.pct, '장중', q.time, true); }
+  const np = nyParts(), nm = np.h * 60 + np.mi, today = `${np.y}-${p2(np.m)}-${p2(np.d)}`;
+  const regNow = q.st === 'REG_MKT' && q.date === today && nm >= 570 && nm < 960; /* 지수는 장 전에도 REG_MKT로 오므로 날짜·시간까지 확인 */
+  if (regNow && !ext){ el.innerHTML = fmtP(q.c, q.pct, '장중', q.time, true); }
   else if (ext){ el.innerHTML = fmtP(ext.c, ext.pct, /PRE/.test(ext.type) ? '장전' : '장후', ext.time, rtWindow()); }
   else { el.innerHTML = fmtP(q.c, q.pct, '종가', '', false); }
   el.title = `실시간 시세 (뉴욕 시간 표시, 출처 ${rt.src || '-'}, ${rt.at ? '확인 ' + shortKST(rt.at) : ''})${rt.err ? ' · 마지막 오류: ' + rt.err : ''}`;
