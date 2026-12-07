@@ -4365,8 +4365,9 @@ function rtApply(){
   for (const [sym, q] of Object.entries(rt.q)){
     const T = tickers[sym]; if (!T || T.demo) continue;
     let live = null;
-    const t = q.date ? pdate(q.date) : NaN;
-    if (isFinite(t) && q.o > 0 && q.h > 0 && q.l > 0 && q.c > 0){
+    const t = q.date ? pdate(q.date) : NaN, wd = isFinite(t) ? new Date(t).getDay() : -1;
+    /* 주말 날짜(CNBC 지수가 토요일 날짜로 오는 경우)로는 임시 캔들을 만들지 않음 */
+    if (isFinite(t) && wd > 0 && wd < 6 && q.o > 0 && q.h > 0 && q.l > 0 && q.c > 0){
       live = {t, o:q.o, h:Math.max(q.h, q.o, q.c), l:Math.min(q.l, q.o, q.c), c:q.c, v:q.v || 0, live:true};
       live.k = [live.t, live.o, live.h, live.l, live.c, live.v].join('|');
     }
