@@ -1114,8 +1114,10 @@ function fv(v){
 }
 const isLiveTf = tf => tf === '1' || tf === '5';
 /* 장 구분 (분봉 시각은 뉴욕 시간 그대로 저장되어 있음) */
-const SESS = {pre:{n:'장전', c:'#2563eb', bg:'rgba(37,99,235,0.07)'}, reg:{n:'장중', c:'#16a34a', bg:''}, post:{n:'장후', c:'#9333ea', bg:'rgba(147,51,234,0.08)'}};
-const sessOf = t => { const d = new Date(t), m = d.getHours() * 60 + d.getMinutes(); return m < 570 ? 'pre' : m >= 960 ? 'post' : 'reg'; };
+/* 미국 23시간 장 [2026-12-06 시작]: 야간 21:00~04:00 · 장전 04:00~09:30 · 장중 09:30~16:00 · 장후 16:00~20:00 (뉴욕 시간, 20:00~21:00 휴장) */
+const SESS = {ovn:{n:'야간', c:'#6b7280', bg:'rgba(107,114,128,0.10)'}, pre:{n:'장전', c:'#2563eb', bg:'rgba(37,99,235,0.07)'}, reg:{n:'장중', c:'#16a34a', bg:''}, post:{n:'장후', c:'#9333ea', bg:'rgba(147,51,234,0.08)'}};
+const sessOfMin = m => m >= 1260 || m < 240 ? 'ovn' : m < 570 ? 'pre' : m >= 960 ? 'post' : 'reg';
+const sessOf = t => { const d = new Date(t); return sessOfMin(d.getHours() * 60 + d.getMinutes()); };
 const isIntra = () => S.tf === '30' || S.tf === '60' || isLiveTf(S.tf);
 function fmtFull(t){
   const d = new Date(t), base = `${d.getFullYear()}.${p2(d.getMonth() + 1)}`;
@@ -1704,13 +1706,15 @@ function draw(){
   }
   if (isIntra()){
     ctx.save(); ctx.strokeStyle = C.muted; ctx.globalAlpha = 0.35; ctx.setLineDash([2, 4]);
-    for (let i = Math.max(1, i0); i <= i1; i++) if (dayKey(raw[i].t) !== dayKey(raw[i - 1].t)){
+    /* 날짜 구분선: 23시간 장은 21:00(야간 시작)부터 다음 거래일이므로 21:00 기준으로 나눔 */
+    const tdk = t => dayKey(t + 3 * 3600000);
+    for (let i = Math.max(1, i0); i <= i1; i++) if (tdk(raw[i].t) !== tdk(raw[i - 1].t)){
       const x = Math.round(xOf(i - 0.5, g)) + 0.5; ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, g.bottom); ctx.stroke();
     }
     ctx.restore();
   }
 
-  /* 장전·장후 구간 배경색 (분봉, 뉴욕 시간 기준: 장전 04:00~09:30, 장후 16:00~20:00) */
+  /* 야간·장전·장후 구간 배경색 (분봉, 뉴욕 시간 기준: 야간 21:00~04:00 회색, 장전 04:00~09:30, 장후 16:00~20:00) */
   if (isIntra()){
     const hw = view.bw / 2, a = Math.max(0, i0), z = Math.min(raw.length - 1, i1);
     for (let i = a; i <= z; ){
@@ -2668,7 +2672,7 @@ function spark(sym){
 function renderList(){
   const f = curFolder();
   let syms = f.syms.slice();
-  const pq = s => { const q = quoteOf(s); return q ? q.pct : -Infinity; };
+  const pq = s => { const c = curPx(s); if (c && c.pct != null) return c.pct; const q = quoteOf(s); return q ? q.pct : -Infinity; };
   if (S.sort === 'desc') syms.sort((a, b) => pq(b) - pq(a));
   else if (S.sort === 'asc') syms.sort((a, b) => { const x = pq(a), y = pq(b); if (x === -Infinity || y === -Infinity) return (x === -Infinity) - (y === -Infinity); return x - y; });
   else if (S.sort === 'sym') syms.sort();
@@ -2677,9 +2681,11 @@ function renderList(){
   $('#sortBtn').textContent = (SORTS.find(s => s[0] === S.sort) || SORTS[0])[1] + ' ⇅';
   const hits = alertHits();
   $('#list').innerHTML = syms.length ? syms.map(s => {
-    const q = quoteOf(s), col = q ? (q.chg >= 0 ? 'var(--up)' : 'var(--down)') : '';
+    const q = quoteOf(s), cp = q ? curPx(s) : null;
+    const lp = cp ? cp.c : q ? q.last.c : null, lpct = cp && cp.pct != null ? cp.pct : q ? q.pct : null;
+    const col = q ? ((cp ? (lpct != null ? lpct >= 0 : cp.c >= q.last.c) : q.chg >= 0) ? 'var(--up)' : 'var(--down)') : '';
     const stale = q && dayKey(q.last.t) < newest;
-    return `<li class="${s === S.sym ? 'on' : ''}" data-li="${esc(s)}"${S.sort === 'manual' ? ' draggable="true"' : ''}><button class="wr" data-sym="${esc(s)}"><span class="ws" style="${q ? `color:${col};` : ''}${symColorHex(s) ? `color:${symColorHex(s)}!important` : ''}"><span class="wmk"${symMarks[s] ? ` style="background:${symMarks[s]}" title="관심 표시"` : ''}></span>${(bx => bx ? `<span class="wbx ${bx.k}" title="${esc(bx.t)}"></span>` : '')(boxStateOf(s))}${esc(s)}${hits.has(s) ? '<span class="bell" title="알림선 도달">●</span>' : ''}</span>${spark(s)}<span class="wp" style="color:${col}">${q ? fp(q.last.c) : '–'}</span><span class="wn">${esc(NAMES[s] || '')}${q ? ` <span class="wd${stale ? ' stale' : ''}" title="${stale ? '다른 종목보다 오래된 데이터' : '마지막 데이터 날짜'}">${fmtShort(q.last.t).slice(3)}</span>` : ''}</span><span class="wc${q ? '' : ' none'}" style="color:${col}">${q ? `${sgn(q.pct)}${q.pct.toFixed(2)}%` : '데이터 없음'}</span></button><button class="wrm" data-rm="${esc(s)}" aria-label="${esc(s)} 폴더에서 빼기" title="이 폴더에서 빼기">✕</button></li>`;
+    return `<li class="${s === S.sym ? 'on' : ''}" data-li="${esc(s)}"${S.sort === 'manual' ? ' draggable="true"' : ''}><button class="wr" data-sym="${esc(s)}"><span class="ws" style="${q ? `color:${col};` : ''}${symColorHex(s) ? `color:${symColorHex(s)}!important` : ''}"><span class="wmk"${symMarks[s] ? ` style="background:${symMarks[s]}" title="관심 표시"` : ''}></span>${(bx => bx ? `<span class="wbx ${bx.k}" title="${esc(bx.t)}"></span>` : '')(boxStateOf(s))}${esc(s)}${hits.has(s) ? '<span class="bell" title="알림선 도달">●</span>' : ''}</span>${spark(s)}<span class="wp" style="color:${col}">${q ? fp(lp) : '–'}</span><span class="wn">${esc(NAMES[s] || '')}${cp ? ` <span class="wd" style="color:${SESS[cp.sess].c}" title="${SESS[cp.sess].n} 실시간 (뉴욕 ${cp.time || '-'}) · ${fmtShort(q.last.t)} 종가 ${fp(q.last.c)}">${SESS[cp.sess].n}</span>` : q ? ` <span class="wd${stale ? ' stale' : ''}" title="${stale ? '다른 종목보다 오래된 데이터' : '마지막 데이터 날짜'}">${fmtShort(q.last.t).slice(3)}</span>` : ''}</span><span class="wc${q ? '' : ' none'}" style="color:${col}">${q ? (lpct == null ? '' : `${sgn(lpct)}${lpct.toFixed(2)}%`) : '데이터 없음'}</span></button><button class="wrm" data-rm="${esc(s)}" aria-label="${esc(s)} 폴더에서 빼기" title="이 폴더에서 빼기">✕</button></li>`;
   }).join('') : `<li style="padding:16px 12px;color:var(--muted);display:block">이 폴더는 비어 있습니다. 아래 칸에 종목 코드를 넣어 추가하세요.</li>`;
 }
 function stepSym(d){
@@ -2777,6 +2783,8 @@ function renderQuote(){
   }
   const n = d.length, last = d[n - 1], prev = d[n - 2], chg = prev ? last.c - prev.c : 0, pct = prev ? chg / prev.c * 100 : 0;
   const col = chg >= 0 ? 'var(--up)' : 'var(--down)';
+  /* 시간외(야간·장전·장후) 현재가가 있으면 큰 가격에 표시 [장원 2026-12-07] */
+  const cp = curPx(S.sym), ccol = cp && (cp.pct == null ? cp.c >= last.c : cp.pct >= 0) ? 'var(--up)' : 'var(--down)';
   const yr = d.filter(b => b.t >= last.t - 365 * 86400000);
   const hi52 = Math.max(...yr.map(b => b.h)), lo52 = Math.min(...yr.map(b => b.l));
   const pos = hi52 > lo52 ? (last.c - lo52) / (hi52 - lo52) * 100 : 50;
@@ -2793,9 +2801,12 @@ function renderQuote(){
   const dailyInfo = T.daily && T.daily.length ? `${T.daily.length.toLocaleString()}개 (${fmtShort(T.daily[0].t)}~${fmtShort(T.daily[T.daily.length - 1].t)})` : '분봉에서 계산';
   el.innerHTML = `<div class="q">
     <div class="qsym"><b>${s}</b><span>${esc(NAMES[S.sym] || '')}</span>${close}</div>
-    <div class="qbig" style="color:${col}">${fp(last.c)}</div>
+    ${cp ? `<div class="qbig" style="color:${ccol}">${fp(cp.c)}</div>
+    <div class="qchg" style="color:${ccol}">${cp.chg == null ? '' : sgn(cp.chg) + fp(cp.chg, cp.c)} ${cp.pct == null ? '' : `(${sgn(cp.pct)}${cp.pct.toFixed(2)}%)`}</div>
+    <div class="qdate"><b style="color:${SESS[cp.sess].c}">${SESS[cp.sess].n}</b> 실시간 (뉴욕 ${cp.time || '-'})</div>
+    <div class="qdate">${fmtShort(last.t)} ${last.live ? '장중 임시' : '종가'} <b style="color:${col}">${fp(last.c)}</b> <span style="color:${col}">${sgn(pct)}${pct.toFixed(2)}%</span> · 아래 값은 정규장 기준</div>` : `<div class="qbig" style="color:${col}">${fp(last.c)}</div>
     <div class="qchg" style="color:${col}">${sgn(chg)}${fp(chg, last.c)} (${sgn(pct)}${pct.toFixed(2)}%)</div>
-    <div class="qdate">${last.live ? `${fmtShort(last.t)} 실시간 (임시 값, 장 마감 데이터가 오면 바뀝니다)` : `${fmtShort(last.t)} 종가 기준${T.demo ? ', 가상 데이터' : ''}`}</div>${rtQuoteLine(S.sym)}
+    <div class="qdate">${last.live ? `${fmtShort(last.t)} 실시간 (임시 값, 장 마감 데이터가 오면 바뀝니다)` : `${fmtShort(last.t)} 종가 기준${T.demo ? ', 가상 데이터' : ''}`}</div>`}
     <table class="qt">
       <tr><td>시가</td><td>${fp(last.o)}</td></tr>
       <tr><td>고가</td><td>${fp(last.h)}</td></tr>
@@ -4032,7 +4043,9 @@ async function srvSync(manual){
     const jobs = [];
     for (const [s, m] of Object.entries(meta.symbols || {})){
       const T = tickers[s], fresh = !T || T.demo;
-      if (m.d && (fresh || T.srvD !== m.d || !T.daily)) jobs.push([s, 'd', m.d]);
+      /* 같은 날짜라도 값이 바뀌면(장중 미완성 일봉 → 마감 종가) 다시 받도록 dv(날짜|종가|거래량)로 비교 */
+      const dver = m.dv || m.d;
+      if (m.d && (fresh || T.srvD !== dver || !T.daily)) jobs.push([s, 'd', dver]);
       if (m.m && (fresh || T.srvM !== m.m || !T.intra)) jobs.push([s, 'm', m.m]);
     }
     const total = jobs.length, changed = new Set(); let done = 0, failed = 0;
@@ -4214,9 +4227,33 @@ const RT_YH = {SPX:'^GSPC', IXIC:'^IXIC', DJI:'^DJI', TNX:'^TNX', VIX:'^VIX'};
 const RT_EVERY = 60 * 1000;
 const rt = {q:{}, at:0, err:'', src:'', busy:false, timer:0};
 const rtNum = x => { const v = parseFloat(String(x == null ? '' : x).replace(/[,%+\s]/g, '')); return isFinite(v) ? v : null; };
+/* 시세 받는 시간 (뉴욕): 일요일 21:00 ~ 금요일 20:00, 매일 20:00~21:00 휴장은 쉼 (23시간 장) */
 function rtWindow(){
   const p = nyParts(), wd = new Date(p.y, p.m - 1, p.d).getDay(), mins = p.h * 60 + p.mi;
-  return wd > 0 && wd < 6 && mins >= 4 * 60 - 5 && mins < 20 * 60 + 10;
+  const gap = mins >= 20 * 60 + 10 && mins < 21 * 60 - 5;
+  if (wd === 6) return false;
+  if (wd === 0) return mins >= 21 * 60 - 5;
+  if (wd === 5) return mins < 20 * 60 + 10;
+  return !gap;
+}
+/* 'HH:MM' → 분 */
+const hmMin = t => { const m = String(t || '').match(/^(\d{1,2}):(\d{2})/); return m ? +m[1] * 60 + +m[2] : null; };
+/* 시간외 시세의 구간: 뉴욕 시각으로 판정 (CNBC 종류 표기가 야간을 따로 구분하지 않을 수 있어 시각 우선) */
+function extSess(ext){
+  const m = hmMin(ext.time); if (m != null && sessOfMin(m) !== 'reg') return sessOfMin(m);
+  return /PRE/.test(ext.type) ? 'pre' : /POST/.test(ext.type) ? 'post' : 'ovn';
+}
+/* 지금 정규장이면 null, 아니면 시간외(야간·장전·장후) 최신 시세 */
+function rtExtOf(q){
+  if (!q || !q.ext || !(q.ext.c > 0) || /REG/.test(q.ext.type)) return null;
+  const np = nyParts(), nm = np.h * 60 + np.mi, today = `${np.y}-${p2(np.m)}-${p2(np.d)}`;
+  if (q.st === 'REG_MKT' && q.date === today && nm >= 570 && nm < 960) return null;
+  return q.ext;
+}
+/* 가격 표시용 현재가 [장원 2026-12-07]: 시간외 시세가 있으면 그 값 (일봉 캔들·이평선은 정규장 가격 그대로) */
+function curPx(sym){
+  const e = rtExtOf(rt.q[sym]); if (!e) return null;
+  return {c:e.c, chg:e.chg, pct:e.pct, sess:extSess(e), time:e.time};
 }
 function rtSyms(){
   const set = new Set(); folders.forEach(f => f.syms.forEach(s => set.add(s))); if (S.sym) set.add(S.sym);
@@ -4347,19 +4384,19 @@ function rtRender(){
     const col = (p || 0) >= 0 ? 'var(--up)' : 'var(--down)';
     return `${strong ? '<span class="dot" style="color:' + col + '">●</span>' : ''}${lab} <b style="color:${col}">${fp(v)}</b> <span style="color:${col}">${p == null ? '' : sgn(p) + p.toFixed(2) + '%'}</span>${tm ? ' <span>' + tm + '</span>' : ''}`;
   };
-  const ext = q.ext && /PRE|POST/.test(q.ext.type) ? q.ext : null;
+  const ext = rtExtOf(q);
   const np = nyParts(), nm = np.h * 60 + np.mi, today = `${np.y}-${p2(np.m)}-${p2(np.d)}`;
   const regNow = q.st === 'REG_MKT' && q.date === today && nm >= 570 && nm < 960; /* 지수는 장 전에도 REG_MKT로 오므로 날짜·시간까지 확인 */
   if (regNow && !ext){ el.innerHTML = fmtP(q.c, q.pct, `<b style="color:${SESS.reg.c}">장중</b>`, q.time, true); }
-  else if (ext){ const k = /PRE/.test(ext.type) ? 'pre' : 'post'; el.innerHTML = fmtP(ext.c, ext.pct, `<b style="color:${SESS[k].c}">${SESS[k].n}</b>`, ext.time, rtWindow()); }
+  else if (ext){ const k = extSess(ext); el.innerHTML = fmtP(ext.c, ext.pct, `<b style="color:${SESS[k].c}">${SESS[k].n}</b>`, ext.time, rtWindow()); }
   else { el.innerHTML = fmtP(q.c, q.pct, '종가', '', false); }
   el.title = `실시간 시세 (뉴욕 시간 표시, 출처 ${rt.src || '-'}, ${rt.at ? '확인 ' + shortKST(rt.at) : ''})${rt.err ? ' · 마지막 오류: ' + rt.err : ''}`;
 }
 function rtQuoteLine(sym){
   const q = rt.q[sym]; if (!q) return '';
-  const ext = q.ext && /PRE|POST/.test(q.ext.type) ? q.ext : null; if (!ext) return '';
+  const ext = rtExtOf(q); if (!ext) return '';
   const col = (ext.pct || 0) >= 0 ? 'var(--up)' : 'var(--down)';
-  const sk = /PRE/.test(ext.type) ? 'pre' : 'post';
+  const sk = extSess(ext);
   return `<div class="qdate"><b style="color:${SESS[sk].c}">${SESS[sk].n}</b> <b style="color:${col}">${fp(ext.c)}</b> <span style="color:${col}">${ext.pct == null ? '' : sgn(ext.pct) + ext.pct.toFixed(2) + '%'}</span> (뉴욕 ${ext.time || '-'})</div>`;
 }
 async function rtPoll(){

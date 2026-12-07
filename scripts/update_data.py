@@ -9,6 +9,9 @@ import json, math, os, sys, time, datetime as dt
 from pathlib import Path
 
 import yfinance as yf
+from zoneinfo import ZoneInfo
+
+NY = ZoneInfo("America/New_York")
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
@@ -101,10 +104,15 @@ for sym in targets:
         if d is None:
             raise ValueError("데이터가 비어 있습니다 (종목 코드 확인)")
         rows = to_rows(d, "%Y-%m-%d")
+        # 장중(정규장 마감 16:00 + 20분 전)에 실행되면 오늘 일봉은 미완성이므로 저장하지 않음 (앱은 실시간 시세로 오늘 캔들을 그림)
+        ny = dt.datetime.now(NY)
+        if rows and rows[-1][0] == ny.strftime("%Y-%m-%d") and (ny.hour * 60 + ny.minute) < 16 * 60 + 20:
+            rows = rows[:-1]
         if not rows:
             raise ValueError("읽을 수 있는 가격 행이 없습니다")
         write(DATA / "daily" / f"{sym}.json", {"symbol": sym, "interval": "1d", "rows": rows})
         entry["d"] = rows[-1][0]
+        entry["dv"] = f"{rows[-1][0]}|{rows[-1][4]}|{rows[-1][5]}"  # 앱이 값이 바뀐 것을 알아보는 표시
         ok += 1
         print(f"{sym}: 일봉 {len(rows)}개 ~ {rows[-1][0]}")
     except Exception as e:
