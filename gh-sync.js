@@ -9,6 +9,10 @@
   const hm = location.hostname.match(/^([^.]+)\.github\.io$/i), seg = location.pathname.split('/').filter(Boolean)[0];
   const owner = (window.JWC_GH && window.JWC_GH.owner) || (hm && hm[1]), repo = (window.JWC_GH && window.JWC_GH.repo) || seg;
   const token = () => LSg('jwc2.ghtoken', '');
+  /* 자동 등록 중계 서버: 설정돼 있으면 기기마다 토큰 없이 종목이 서버에 등록됨 */
+  const RELAY = String(window.JWC_RELAY || '').replace(/\/+$/, '');
+  const relayOn = () => !!RELAY;
+  const linked = () => relayOn() || !!token();
   const toast = t => J().toast(t);
   const b64dec = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g, '')), c => c.charCodeAt(0)));
   const b64enc = s => { let bin = ''; new TextEncoder().encode(s).forEach(x => { bin += String.fromCharCode(x); }); return btoa(bin); };
@@ -24,6 +28,11 @@
   }
   /* 저장소 파일을 GitHub API로 바로 읽기: 웹사이트(Pages) 반영을 기다리지 않아 새 종목이 1~2분 안에 보임 */
   async function rawFile(path){
+    if (relayOn()){
+      const q = await fetch(`${RELAY}/file?path=${encodeURIComponent(path)}`, {cache:'no-store'});
+      if (!q.ok) throw {status:q.status, msg:'HTTP ' + q.status};
+      return q.json();
+    }
     const r = await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/${path}?ref=main`, {cache:'no-store', headers:{
       'Accept':'application/vnd.github.raw', 'Authorization':`Bearer ${token()}`, 'X-GitHub-Api-Version':'2022-11-28'}});
     if (!r.ok) throw {status:r.status, msg:'HTTP ' + r.status};
@@ -39,7 +48,40 @@
   const serverErr = s => (((J().srv || {}).meta || {}).errors || {})[s];
   function missing(){ const have = serverSyms(), out = new Set(); J().folders.forEach(f => f.syms.forEach(s => { if (!s.startsWith('DEMO') && !have.has(s)) out.add(s); })); return [...out]; }
   let lastSig = null, busy = false, timer = 0, poll = 0, again = false;
+  /* 중계 서버 방식: 이 기기에서 넣거나 뺀 종목만(지난번과 달라진 것만) 보냄 */
+  const SNAPK = 'jwc2.relaySnap';
+  const snapOf = () => Object.fromEntries(appFolders().map(f => [f.name, [...f.symbols]]));
+  async function relayPush(quiet){
+    if (!J().srv.on) return;
+    if (busy){ again = true; return; }
+    busy = true;
+    const cur = snapOf(), prev = LSg(SNAPK, null), add = [], remove = [];
+    if (!prev || typeof prev !== 'object'){
+      const miss = new Set(missing());
+      Object.entries(cur).forEach(([n, ss]) => ss.forEach(s => { if (miss.has(s)) add.push([n, s]); }));
+    } else {
+      Object.entries(cur).forEach(([n, ss]) => { const p = new Set(prev[n] || []); ss.forEach(s => { if (!p.has(s)) add.push([n, s]); }); });
+      Object.entries(prev).forEach(([n, ss]) => { const c = new Set(cur[n] || []); (ss || []).forEach(s => { if (!c.has(s)) remove.push([n, s]); }); });
+    }
+    if (!add.length && !remove.length){ LSs(SNAPK, cur); lastSig = norm(appFolders()); busy = false; setState(); return; }
+    setState('서버에 등록 중…');
+    try {
+      let r, j = {};
+      try { r = await fetch(`${RELAY}/sync`, {method:'POST', cache:'no-store', headers:{'Content-Type':'application/json'}, body:JSON.stringify({add, remove})}); }
+      catch(_){ throw {msg:'인터넷 연결을 확인하세요'}; }
+      try { j = await r.json(); } catch(_){}
+      if (!r.ok) throw {msg:j.error || ('HTTP ' + r.status)};
+      LSs(SNAPK, cur); lastSig = norm(appFolders());
+      const a = j.added || [], d = j.removed || [];
+      if (a.length) toast(`${a.join(', ')} 서버에 등록했습니다. 보통 1~2분 안에 차트가 자동으로 나타납니다.`);
+      else if (!quiet && d.length) toast(`서버 목록에서 ${d.join(', ')}을(를) 뺐습니다.`);
+      if (missing().filter(s => !serverErr(s)).length) fastPoll();
+    } catch(e){ toast(`서버 등록 실패: ${e.msg}`); }
+    busy = false; setState(); decorate();
+    if (again){ again = false; relayPush(true); }
+  }
   async function push(quiet){
+    if (relayOn()) return relayPush(quiet);
     if (!owner || !token() || !J().srv.on) return;
     if (busy){ again = true; return; }
     busy = true; setState('서버에 등록 중…');
@@ -67,7 +109,7 @@
   /* 새로 등록한 종목: 15초마다 저장소를 직접 확인해 데이터가 생기는 즉시 차트에 넣음 (최대 12분) */
   let fastBusy = false;
   async function fastFetch(){
-    if (fastBusy || !token()) return;
+    if (fastBusy || !linked()) return;
     fastBusy = true;
     try {
       const meta = await rawFile('data/meta.json');
@@ -95,7 +137,7 @@
     poll = setInterval(tick, 15000);
   }
   setInterval(() => {
-    if (!owner || !token() || !J().srv.on) return;
+    if (!owner || !linked() || !J().srv.on) return;
     const sig = norm(appFolders());
     if (lastSig === null) return;
     if (sig !== lastSig){ lastSig = sig; clearTimeout(timer); timer = setTimeout(() => push(false), 2000); }
@@ -113,9 +155,9 @@
     if (added.length) parts.push(`‘${f.name}’에 ${added.join(', ')} 추가`);
     if (ok.length > added.length) parts.push(`${ok.filter(s => !added.includes(s)).join(', ')}은(는) 이미 있음`);
     if (bad.length) parts.push(`${bad.join(', ')}은(는) 코드 형식이 아님`);
-    if (added.length && !token() && J().srv.on) parts.push('자동으로 데이터를 받으려면 ‘GitHub 연결’을 한 번 해 두세요');
+    if (added.length && !linked() && J().srv.on) parts.push('자동으로 데이터를 받으려면 ‘GitHub 연결’을 한 번 해 두세요');
     if (parts.length) toast(parts.join('. ') + '.');
-    if (added.length && !token() && J().srv.on && !LSg('jwc2.ghHinted', false)){ LSs('jwc2.ghHinted', true); setTimeout(() => openConnect(), 600); }
+    if (added.length && !linked() && J().srv.on && !LSg('jwc2.ghHinted', false)){ LSs('jwc2.ghHinted', true); setTimeout(() => openConnect(), 600); }
     return added;
   }
   const inp = $('#addSym'), btn = $('#addBtn');
@@ -147,9 +189,12 @@
   function setState(busyText){
     const st = $('#ghState'); if (!st) return;
     const on = !!token();
-    $('#ghForm').hidden = on; $('#ghOn').hidden = !on; $('#ghHow').open = !on && $('#ghHow').open;
+    $('#ghForm').hidden = on || relayOn(); $('#ghOn').hidden = !on && !relayOn(); $('#ghHow').hidden = relayOn(); $('#ghHow').open = !on && $('#ghHow').open;
+    if (relayOn() && $('#ghOff')) $('#ghOff').hidden = true;
     const miss = missing();
-    st.innerHTML = busyText ? esc(busyText) : on
+    st.innerHTML = busyText ? esc(busyText) : relayOn()
+      ? `자동 등록 서버에 연결되어 있습니다 (토큰 필요 없음). 관심 폴더에 종목을 넣거나 빼면 서버 목록이 자동으로 따라갑니다.${miss.length ? ` 데이터 기다리는 종목: <b>${miss.map(esc).join(', ')}</b>` : ''}`
+      : on
       ? `연결됨 (${esc(owner)}/${esc(repo)}). 관심 폴더에 종목을 넣거나 빼면 서버 목록이 자동으로 따라갑니다.${miss.length ? ` 데이터 기다리는 종목: <b>${miss.map(esc).join(', ')}</b>` : ''}`
       : '연결되어 있지 않습니다. 연결해 두면 앱에서 종목을 넣기만 하면 됩니다.';
   }
@@ -180,13 +225,13 @@
     const pending = new Set(missing());
     document.querySelectorAll('#list li[data-li]').forEach(li => {
       const s = li.dataset.li, wc = li.querySelector('.wc.none'); if (!wc || !pending.has(s)) return;
-      const e = serverErr(s), text = e ? '코드 확인 필요' : token() ? '받는 중…' : '서버 미등록';
-      if (wc.textContent !== text){ wc.textContent = text; wc.classList.toggle('bad', !!e); wc.classList.toggle('reg', !e && !!token()); wc.title = e || (token() ? '서버가 데이터를 받는 중입니다 (보통 1~2분)' : '눌러서 GitHub 연결: 연결하면 자동으로 등록됩니다'); }
+      const e = serverErr(s), text = e ? '코드 확인 필요' : linked() ? '받는 중…' : '서버 미등록';
+      if (wc.textContent !== text){ wc.textContent = text; wc.classList.toggle('bad', !!e); wc.classList.toggle('reg', !e && linked()); wc.title = e || (linked() ? '서버가 데이터를 받는 중입니다 (보통 1~2분)' : '눌러서 GitHub 연결: 연결하면 자동으로 등록됩니다'); }
     });
     const warn = $('#ghWarn');
     if (warn){
       const miss = [...pending].filter(s => !serverErr(s));
-      const show = !token() && miss.length > 0;
+      const show = !linked() && miss.length > 0;
       const html = show ? `<b>새 종목 ${miss.length}개가 서버에 등록되지 않았습니다</b><span>${miss.map(esc).join(', ')}. 이 브라우저에 GitHub 연결이 없어 자동 등록이 멈춰 있습니다.</span><button class="btn primary" data-gh="conn">GitHub 연결하기</button>` : '';
       if (warn.dataset.h !== html){ warn.innerHTML = html; warn.dataset.h = html; }
       warn.hidden = !show;
@@ -196,9 +241,9 @@
       const s = (J().sym || '').toUpperCase(), inFolder = J().folders.some(f => f.syms.includes(s));
       if (s && !serverSyms().has(s) && !s.startsWith('DEMO')){
         const acts = em.querySelector('.acts'), p = em.querySelector('p');
-        if (p) p.textContent = serverErr(s) ? `서버가 ${s} 데이터를 받지 못했습니다: ${serverErr(s)}` : inFolder ? (token() ? '서버에 등록했습니다. 보통 1~2분 안에 자동으로 나타납니다.' : '‘GitHub 연결’을 해 두면 관심 폴더에 넣은 종목이 자동으로 등록됩니다.') : '관심 폴더에 넣으면 서버에 등록되고 1~2분 뒤 차트가 나타납니다.';
+        if (p) p.textContent = serverErr(s) ? `서버가 ${s} 데이터를 받지 못했습니다: ${serverErr(s)}` : inFolder ? (linked() ? '서버에 등록했습니다. 보통 1~2분 안에 자동으로 나타납니다.' : '‘GitHub 연결’을 해 두면 관심 폴더에 넣은 종목이 자동으로 등록됩니다.') : '관심 폴더에 넣으면 서버에 등록되고 1~2분 뒤 차트가 나타납니다.';
         if (acts){
-          acts.innerHTML = (inFolder ? '' : `<button class="btn primary" data-gh="add">‘${esc(J().curFolder().name)}’에 추가</button>`) + (token() ? '' : `<button class="btn" data-gh="conn">GitHub 연결</button>`) || `<span data-gh="x"></span>`;
+          acts.innerHTML = (inFolder ? '' : `<button class="btn primary" data-gh="add">‘${esc(J().curFolder().name)}’에 추가</button>`) + (linked() ? '' : `<button class="btn" data-gh="conn">GitHub 연결</button>`) || `<span data-gh="x"></span>`;
         }
       }
     }
@@ -206,7 +251,7 @@
   }
   $('#ghWarn') && $('#ghWarn').addEventListener('click', e => { if (e.target.closest('[data-gh="conn"]')) openConnect(); });
   $('#list') && $('#list').addEventListener('click', e => {
-    const wc = e.target.closest('.wc.none'); if (!wc || token() || !J().srv.on) return;
+    const wc = e.target.closest('.wc.none'); if (!wc || linked() || !J().srv.on) return;
     const li = wc.closest('li[data-li]'); if (!li || !missing().includes(li.dataset.li)) return;
     e.preventDefault(); e.stopPropagation(); openConnect();
   }, true);
@@ -242,7 +287,7 @@
   const start = setInterval(() => {
     if (!J().srv.on) return;
     clearInterval(start); setState(); decorate();
-    if (token() && owner){ lastSig = norm(appFolders()); push(true).then(() => { if (missing().filter(s => !serverErr(s)).length && !poll) fastPoll(); }); }
+    if (linked() && owner){ lastSig = norm(appFolders()); push(true).then(() => { if (missing().filter(s => !serverErr(s)).length && !poll) fastPoll(); }); }
     else lastSig = norm(appFolders());
   }, 500);
   setTimeout(() => clearInterval(start), 30000);
