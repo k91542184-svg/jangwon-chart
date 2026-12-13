@@ -113,6 +113,15 @@
         "XLRE",
         "XLC"
       ]
+    },
+    {
+      "name": "노바 추천(26.12)",
+      "symbols": [
+        "PANW",
+        "LSCC",
+        "NET",
+        "IBM"
+      ]
     }
   ]
 }
