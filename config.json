@@ -100,7 +100,18 @@
       "symbols": [
         "SPY",
         "QQQ",
-        "SOXX"
+        "SOXX",
+        "XLK",
+        "XLE",
+        "XLP",
+        "XLF",
+        "XLV",
+        "XLI",
+        "XLY",
+        "XLU",
+        "XLB",
+        "XLRE",
+        "XLC"
       ]
     }
   ]
