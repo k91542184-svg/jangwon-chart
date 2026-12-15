@@ -86,8 +86,9 @@ export default {
   /* 정해진 시각 자동 갱신 (Cloudflare Cron Triggers)
      GitHub 자체 예약 실행은 몇 시간씩 늦는 일이 많아, 이 서버가 제시간에 GitHub 갱신(Update chart data)을 직접 실행시킵니다.
      Cloudflare 설정 → Triggers → Cron Triggers 에 아래 두 줄을 넣으면 됩니다 (시간은 UTC):
-       40 21 * * 1-5   → 한국시간 화~토 오전 6:40 (미국 장 마감 뒤)
-       40 1 * * 2-6    → 한국시간 화~토 오전 10:40 (늦게 정정된 데이터 반영)
+       40 21 * * MON-FRI  → 한국시간 화~토 오전 6:40 (미국 장 마감 뒤)
+       40 1 * * TUE-SAT   → 한국시간 화~토 오전 10:40 (늦게 정정된 데이터 반영)
+     ※ Cloudflare 요일 숫자는 1=일요일이라, 숫자 대신 MON-FRI처럼 영문으로 적어야 합니다.
      기존 토큰 권한(Contents 쓰기)으로 동작하는 repository_dispatch 방식을 씁니다. */
   async scheduled(event, env, ctx){
     if (!env.GH_TOKEN) return;
