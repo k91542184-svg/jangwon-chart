@@ -8,6 +8,8 @@ on:
     paths:
       - "config.json"         # 종목을 추가하면 바로 받기
   workflow_dispatch:           # Actions 탭에서 수동 실행
+  repository_dispatch:         # Cloudflare 중계 서버가 정해진 시각에 실행 (GitHub 예약 실행 지연 대비)
+    types: [update-data]
 
 permissions:
   contents: write
