@@ -4399,11 +4399,16 @@ function rtTickBar(sym){
   const T = tickers[sym], L = T && T['x' + tf], q = rt.q[sym]; if (!L || !L.bars.length || !q) return false;
   const e = rtExtOf(q), px = e ? e.c : q.c, tm = hmMin(e ? e.time : q.time); if (!(px > 0) || tm == null) return false;
   const p = nyParts(), qt = new Date(p.y, p.m - 1, p.d, Math.floor(tm / 60), tm % 60).getTime();
-  const b = L.bars[L.bars.length - 1], span = +tf * 60000, now = new Date(p.y, p.m - 1, p.d, p.h, p.mi).getTime();
-  /* CNBC 시세 시각이 1~2분 늦게 찍히는 경우가 있어, 지금 시각이 마지막 봉 안이고 시세 시각이 3분 이내면 반영 */
-  if (now < b.t || now >= b.t + span || qt < b.t - 3 * 60000) return false;
-  if (b.c === px) return false;
-  b.c = px; b.h = Math.max(b.h, px); b.l = Math.min(b.l, px);
+  const b = L.bars[L.bars.length - 1], span = +tf * 60000;
+  if (qt < b.t || qt - b.t > 30 * 60000) return false;
+  if (qt < b.t + span){
+    if (b.c === px) return false;
+    b.c = px; b.h = Math.max(b.h, px); b.l = Math.min(b.l, px);
+  } else {
+    /* CNBC 분봉 파일은 2~3분 늦게 올라오므로, 그 사이에는 시세로 임시 봉을 새로 만들어 이어 감 (다음 분봉 파일이 오면 교체) */
+    const bt = new Date(p.y, p.m - 1, p.d, Math.floor(tm / 60), Math.floor((tm % 60) / +tf) * +tf).getTime();
+    L.bars.push({t:bt, o:b.c, h:Math.max(b.c, px), l:Math.min(b.c, px), c:px, v:0, tick:true});
+  }
   return true;
 }
 async function liveIntraLoad(sym, tf, quiet){
@@ -4416,6 +4421,8 @@ async function liveIntraLoad(sym, tf, quiet){
   liveBusy.delete(key);
   if (bars) bars = bars.filter(b => isFinite(b.t) && b.c > 0 && b.o > 0).map(b => ({...b, h:Math.max(b.h, b.o, b.c), l:Math.min(b.l, b.o, b.c)})).sort((a, b) => a.t - b.t);
   const old = T['x' + tf];
+  /* 시세로 만든 임시 봉 중 새 분봉 파일보다 늦은 것은 유지 (깜빡임 방지) */
+  if (bars && bars.length && old && old.bars.length){ const lt = bars[bars.length - 1].t; old.bars.forEach(b => { if (b.tick && b.t > lt) bars.push(b); }); }
   if (!bars || !bars.length){ if (!old || !old.bars.length) T['x' + tf] = {bars:[], err:err || '데이터 없음', at:Date.now()}; }
   else T['x' + tf] = {bars, err:'', at:Date.now()};
   if (sym === S.sym && (S.tf === tf || (tf === '5' && (S.tf === '30' || S.tf === '60')))){
