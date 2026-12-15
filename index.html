@@ -4237,7 +4237,7 @@ const RT_CNBC = {SPX:'.SPX', IXIC:'.IXIC', DJI:'.DJI', TNX:'US10Y', VIX:'.VIX'};
 const RT_YH = {SPX:'^GSPC', IXIC:'^IXIC', DJI:'^DJI', TNX:'^TNX', VIX:'^VIX'};
 const RT_EVERY = 60 * 1000, RT_FAST = 10 * 1000;
 const rt = {q:{}, at:0, err:'', src:'', busy:false, timer:0};
-const rtNum = x => { const v = parseFloat(String(x == null ? '' : x).replace(/[,%+\s]/g, '')); return isFinite(v) ? v : null; };
+const rtNum = x => { if (/^\s*UNCH/i.test(String(x == null ? '' : x))) return 0; const v = parseFloat(String(x == null ? '' : x).replace(/[,%+\s]/g, '')); return isFinite(v) ? v : null; };
 /* 시세 받는 시간 (뉴욕): 일요일 21:00 ~ 금요일 20:00, 매일 20:00~21:00 휴장은 쉼 (23시간 장) */
 function rtWindow(){
   const p = nyParts(), wd = new Date(p.y, p.m - 1, p.d).getDay(), mins = p.h * 60 + p.mi;
@@ -4399,8 +4399,9 @@ function rtTickBar(sym){
   const T = tickers[sym], L = T && T['x' + tf], q = rt.q[sym]; if (!L || !L.bars.length || !q) return false;
   const e = rtExtOf(q), px = e ? e.c : q.c, tm = hmMin(e ? e.time : q.time); if (!(px > 0) || tm == null) return false;
   const p = nyParts(), qt = new Date(p.y, p.m - 1, p.d, Math.floor(tm / 60), tm % 60).getTime();
-  const b = L.bars[L.bars.length - 1], span = +tf * 60000;
-  if (qt < b.t || qt >= b.t + span) return false;
+  const b = L.bars[L.bars.length - 1], span = +tf * 60000, now = new Date(p.y, p.m - 1, p.d, p.h, p.mi).getTime();
+  /* CNBC 시세 시각이 1~2분 늦게 찍히는 경우가 있어, 지금 시각이 마지막 봉 안이고 시세 시각이 3분 이내면 반영 */
+  if (now < b.t || now >= b.t + span || qt < b.t - 3 * 60000) return false;
   if (b.c === px) return false;
   b.c = px; b.h = Math.max(b.h, px); b.l = Math.min(b.l, px);
   return true;
