@@ -18,8 +18,7 @@
   "SMH",
   "ALAB",
   "SNDK",
-  "PLTR",
-  "BTC-USD"
+  "PLTR"
  ],
  "settings": {
   "basis": "close",
@@ -57,6 +56,6 @@
   "volWeak": 1
  },
  "show": {},
- "savedAt": "2026-12-20T10:36:26.808Z",
- "from": "PC"
+ "savedAt": "2026-12-20T10:36:32.098Z",
+ "from": "휴대폰"
 }
