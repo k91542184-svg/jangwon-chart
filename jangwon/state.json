@@ -67,7 +67,8 @@
     "LNG",
     "ALAB",
     "BTC-USD",
-    "ETH-USD"
+    "ETH-USD",
+    "BUG"
    ]
   },
   {
@@ -137,6 +138,6 @@
  "palette": {},
  "myColors": [],
  "symMarks": {},
- "savedAt": "2026-12-20T11:38:00.023Z",
+ "savedAt": "2026-12-20T13:57:02.920Z",
  "from": "PC"
 }
