@@ -2,10 +2,12 @@
    - 앱에서 관심 폴더에 종목을 넣거나 빼면, 이 서버가 GitHub의 config.json을 대신 고칩니다.
    - GitHub 토큰은 이 서버의 비밀 값(GH_TOKEN)에만 한 번 저장되고, 각 기기에는 필요 없습니다.
    - 장원 차트 사이트(k91542184-svg.github.io)에서 온 요청만 받습니다.
+   - 장원 차트 PC·휴대폰 관심 폴더·순서·색 표시 연동: /jc/state (GitHub jangwon/state.json 에 보관)
    - 천기누설 StageBox 차트(휴대폰 웹앱·PC 프로그램)의 관심 종목·설정 연동: /cg/state (GitHub cheongi/state.json 에 보관) */
 const OWNER = 'k91542184-svg', REPO = 'jangwon-chart';
 const ALLOW = ['https://k91542184-svg.github.io', 'app://chart'];  /* app://chart = 천기누설 PC 프로그램 */
 const CG_FILE = 'cheongi/state.json';
+const JC_FILE = 'jangwon/state.json';  /* 장원 차트 PC·휴대폰 연동 */
 const SYM = /^[A-Z0-9][A-Z0-9.\-]{0,11}$/;
 const FILE = /^data\/(meta\.json|(daily|m30)\/[A-Z0-9.\-]{1,12}\.json)$/;
 const MAX_SYMS = 500, MAX_FOLDERS = 40;
@@ -67,6 +69,51 @@ export default {
           try { const cur = JSON.parse(dec(f.content)); if (cur.savedAt && cur.savedAt > st.savedAt) return json({ok: false, newer: cur}); } catch(_){}
         } else if (r.status !== 404) return json({error: `GitHub 읽기 실패 (${r.status})`}, 502);
         const p = await gh(env, `/contents/${CG_FILE}`, {method: 'PUT', body: JSON.stringify({message: `천기누설 차트 연동 (${st.from || '기기'}) ${st.tickers.length}종목`, content: enc(body + '\n'), ...(sha ? {sha} : {})})});
+        if (p.ok) return json({ok: true, savedAt: st.savedAt});
+        if (p.status !== 409 && p.status !== 422) return json({error: `GitHub 저장 실패 (${p.status === 401 ? '토큰 만료 또는 오류' : p.status})`}, 502);
+      }
+      return json({error: '잠시 뒤 다시 시도해 주세요'}, 503);
+    }
+
+    /* 장원 차트 PC·휴대폰 연동: 관심 폴더(순서)·티커 글자색·색 슬롯·관심 색 점 (나중에 저장한 쪽 기준) */
+    if (url.pathname === '/jc/state' && req.method === 'GET'){
+      const r = await gh(env, `/contents/${JC_FILE}?ref=main`);
+      if (r.status === 404) return json({});
+      if (!r.ok) return json({error: `GitHub 읽기 실패 (${r.status})`}, 502);
+      const f = await r.json();
+      try { return json(JSON.parse(dec(f.content))); } catch(_){ return json({}); }
+    }
+    if (url.pathname === '/jc/state' && req.method === 'POST'){
+      if (!origin) return json({error: '허용되지 않은 요청입니다'}, 403);
+      let b; try { b = await req.json(); } catch(_){ return json({error: '잘못된 요청'}, 400); }
+      if (!b || !Array.isArray(b.folders) || typeof b.savedAt !== 'string') return json({error: '잘못된 요청'}, 400);
+      const HEX = /^#[0-9a-fA-F]{6}$/, SLOT = /^(cyan|green|blue|orange|yellow)$/, SK = /^[A-Z0-9][A-Z0-9.\-]{0,15}$/;
+      const obj = o => o && typeof o === 'object' && !Array.isArray(o) ? o : {};
+      const map = (o, ok) => Object.fromEntries(Object.entries(obj(o)).filter(([k, v]) => SK.test(k) && ok(v)).slice(0, 1000));
+      const folders = b.folders.slice(0, MAX_FOLDERS).map(f => ({
+        name: String((f || {}).name || '').trim().slice(0, 40),
+        syms: [...new Set((Array.isArray((f || {}).syms) ? f.syms : []).map(x => String(x || '').trim().toUpperCase()).filter(x => SK.test(x)))].slice(0, MAX_SYMS)
+      })).filter(f => f.name);
+      if (!folders.length) return json({error: '폴더가 비어 있습니다'}, 400);
+      const st = {
+        folders,
+        symColors: map(b.symColors, v => HEX.test(v) || SLOT.test(v)),
+        palette: Object.fromEntries(Object.entries(obj(b.palette)).filter(([k, v]) => SLOT.test(k) && HEX.test(v))),
+        myColors: (Array.isArray(b.myColors) ? b.myColors : []).filter(c => HEX.test(c)).slice(0, 5),
+        symMarks: map(b.symMarks, v => HEX.test(v)),
+        savedAt: b.savedAt.slice(0, 40), from: String(b.from || '').slice(0, 20)
+      };
+      const body = JSON.stringify(st, null, 1);
+      if (body.length > 200000) return json({error: '저장 내용이 너무 큽니다'}, 400);
+      const n = new Set(folders.flatMap(f => f.syms).filter(x => !x.startsWith('DEMO'))).size;
+      for (let attempt = 0; attempt < 3; attempt++){
+        const r = await gh(env, `/contents/${JC_FILE}?ref=main`);
+        let sha;
+        if (r.ok){
+          const f = await r.json(); sha = f.sha;
+          try { const cur = JSON.parse(dec(f.content)); if (cur.savedAt && cur.savedAt > st.savedAt) return json({ok: false, newer: cur}); } catch(_){}
+        } else if (r.status !== 404) return json({error: `GitHub 읽기 실패 (${r.status})`}, 502);
+        const p = await gh(env, `/contents/${JC_FILE}`, {method: 'PUT', body: JSON.stringify({message: `장원 차트 연동 (${st.from || '기기'}) ${n}종목`, content: enc(body + '\n'), ...(sha ? {sha} : {})})});
         if (p.ok) return json({ok: true, savedAt: st.savedAt});
         if (p.status !== 409 && p.status !== 422) return json({error: `GitHub 저장 실패 (${p.status === 401 ? '토큰 만료 또는 오류' : p.status})`}, 502);
       }
