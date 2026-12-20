@@ -38,8 +38,7 @@
   "LAES",
   "SMH",
   "ALAB",
-  "SNDK",
-  "ANT"
+  "SNDK"
  ],
  "settings": {
   "darvasK": 3,
@@ -85,6 +84,6 @@
   "box": true,
   "sig": true
  },
- "savedAt": "2026-12-20T10:41:58.457Z",
+ "savedAt": "2026-12-20T10:41:58.921Z",
  "from": "PC"
 }
