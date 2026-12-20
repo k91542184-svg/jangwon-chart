@@ -292,3 +292,103 @@
   }, 500);
   setTimeout(() => clearInterval(start), 30000);
 })();
+
+/* 장원 차트 PC·휴대폰 연동: 관심 폴더(추가·삭제·순서)·티커 글자색·관심 색 점을 중계 서버로 맞춤.
+   어느 기기에서 바꾸든 서버 파일(jangwon/state.json)에 저장하고, 다른 기기는 열 때·화면으로 돌아올 때·1분마다 읽어 맞춤.
+   두 기기에서 따로 바꾼 경우 나중에 바꾼 쪽 기준. */
+(() => {
+  const J = () => window.JWC;
+  const RELAY = String(window.JWC_RELAY || '').replace(/\/+$/, '');
+  if (!J() || !J().syncGet || !RELAY) return;
+  const LSg = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch(e){ return d; } };
+  const LSs = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} };
+  const ua = navigator.userAgent;
+  const FROM = /Electron/i.test(ua) ? 'PC' : /Android|iPhone|iPad|Mobile/i.test(ua) ? '휴대폰' : 'PC 브라우저';
+  const norm = st => JSON.stringify({
+    folders:(st.folders || []).map(f => ({name:f.name, syms:f.syms || []})),
+    symColors:st.symColors || {}, palette:st.palette || {}, myColors:st.myColors || [], symMarks:st.symMarks || {}});
+  const now = () => new Date().toISOString();
+  const toast = t => J().toast(t);
+  let lastSig = null, busy = false, timer = 0, again = false, failShown = false;
+  /* 다른 기기 목록을 받아 적용한 뒤, 기존 자동 등록(config.json)이 같은 변경을 다시 보내지 않도록 기준을 맞춤 */
+  function fixSnap(){
+    const snap = {};
+    J().folders.forEach(f => { const ss = f.syms.filter(s => !s.startsWith('DEMO')); if (ss.length) snap[f.name] = ss; });
+    LSs('jwc2.relaySnap', snap);
+  }
+  function adopt(st, at){
+    if (!J().syncApply(st)) return false;
+    lastSig = norm(J().syncGet()); LSs('jwc2.syncAt', at || st.savedAt); LSs('jwc2.syncDirty', false); fixSnap();
+    return true;
+  }
+  async function getRemote(){
+    const r = await fetch(`${RELAY}/jc/state`, {cache:'no-store'});
+    if (!r.ok) throw 0;
+    return r.json();
+  }
+  async function push(){
+    if (busy){ again = true; return; }
+    busy = true;
+    try {
+      const st = J().syncGet(), at = LSg('jwc2.syncAt', '') || now();
+      let r, j = {};
+      try { r = await fetch(`${RELAY}/jc/state`, {method:'POST', cache:'no-store', headers:{'Content-Type':'application/json'}, body:JSON.stringify({...st, savedAt:at, from:FROM})}); }
+      catch(_){ throw '인터넷 연결을 확인하세요'; }
+      try { j = await r.json(); } catch(_){}
+      if (!r.ok) throw j.error || ('HTTP ' + r.status);
+      if (j.newer){ if (adopt(j.newer)) toast('다른 기기에서 더 나중에 바꾼 관심 목록이 있어 그쪽으로 맞췄습니다.'); }
+      else { LSs('jwc2.syncAt', at); LSs('jwc2.syncDirty', false); }
+      failShown = false;
+    } catch(e){ if (!failShown){ failShown = true; toast(`PC·휴대폰 연동 저장 실패: ${e}. 연결되면 다시 저장합니다.`); } }
+    busy = false;
+    if (again){ again = false; push(); }
+  }
+  async function pull(){
+    if (busy) return;
+    let rem;
+    try { rem = await getRemote(); } catch(_){ return; }
+    if (busy) return;
+    const la = LSg('jwc2.syncAt', '');
+    /* 서버에 아직 연동 파일이 없음: 이 기기 목록을 처음 기준으로 올림 */
+    if (!rem || !Array.isArray(rem.folders) || !rem.folders.length){
+      if (!la) LSs('jwc2.syncAt', now());
+      LSs('jwc2.syncDirty', true); lastSig = norm(J().syncGet());
+      return push();
+    }
+    /* 이 기기가 처음 연동: 서버 목록(폴더·순서)을 따르고, 색 표시는 이 기기 것도 합침 */
+    if (!la){
+      const mine = J().syncGet();
+      const merged = {...rem,
+        symColors:{...mine.symColors, ...rem.symColors}, symMarks:{...mine.symMarks, ...rem.symMarks},
+        palette:{...mine.palette, ...rem.palette}, myColors:(rem.myColors && rem.myColors.length) ? rem.myColors : mine.myColors};
+      if (adopt(merged, rem.savedAt)){
+        toast(`PC·휴대폰 연동을 시작했습니다. 관심 목록을 다른 기기(${rem.from || '서버'})와 맞췄습니다.`);
+        if (norm(merged) !== norm(rem)){ LSs('jwc2.syncAt', now()); LSs('jwc2.syncDirty', true); push(); }
+      }
+      return;
+    }
+    if (rem.savedAt > la){
+      if (norm(rem) !== norm(J().syncGet())){ if (adopt(rem)) toast(`다른 기기(${rem.from || '서버'})에서 바꾼 관심 목록을 반영했습니다.`); }
+      else { LSs('jwc2.syncAt', rem.savedAt); LSs('jwc2.syncDirty', false); }
+    } else if (LSg('jwc2.syncDirty', false)) push();
+  }
+  /* 이 기기에서 바뀐 것 감시 → 1.5초 뒤 저장 */
+  setInterval(() => {
+    if (lastSig === null || busy) return;
+    const sig = norm(J().syncGet());
+    if (sig === lastSig) return;
+    lastSig = sig; LSs('jwc2.syncAt', now()); LSs('jwc2.syncDirty', true);
+    clearTimeout(timer); timer = setTimeout(push, 1500);
+  }, 1000);
+  const start = setInterval(async () => {
+    if (!J().srv || !J().srv.on) return;
+    clearInterval(start);
+    await pull();
+    if (lastSig === null) lastSig = norm(J().syncGet());
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) pull(); });
+    window.addEventListener('focus', () => pull());
+    window.addEventListener('online', () => pull());
+    setInterval(() => { if (!document.hidden) pull(); }, 60000);
+  }, 500);
+  setTimeout(() => clearInterval(start), 30000);
+})();
