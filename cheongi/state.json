@@ -35,7 +35,10 @@
   "DRI",
   "CCL",
   "JBL",
-  "LAES"
+  "LAES",
+  "SMH",
+  "ALAB",
+  "SNDK"
  ],
  "settings": {
   "darvasK": 3,
@@ -81,6 +84,6 @@
   "box": true,
   "sig": true
  },
- "savedAt": "2026-12-20T10:11:22.795Z",
- "from": "PC"
+ "savedAt": "2026-12-20T10:39:36.256Z",
+ "from": "휴대폰"
 }
