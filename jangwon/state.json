@@ -24,13 +24,13 @@
     "COHR",
     "SNOW",
     "MU",
-    "TSM",
     "SEI",
     "PLTR",
     "EQT",
     "SNDK",
     "ASX",
     "NBIS",
+    "TSM",
     "SMH",
     "PANW",
     "CRWD",
@@ -138,6 +138,6 @@
  "palette": {},
  "myColors": [],
  "symMarks": {},
- "savedAt": "2026-12-24T17:47:06.236Z",
+ "savedAt": "2026-12-24T17:47:09.237Z",
  "from": "PC"
 }
