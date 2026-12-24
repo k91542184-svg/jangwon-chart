@@ -20,8 +20,8 @@
     "SPCX",
     "AVGO",
     "VST",
-    "AMD",
     "VRT",
+    "AMD",
     "MRVL",
     "BE",
     "DELL",
@@ -139,6 +139,6 @@
  "palette": {},
  "myColors": [],
  "symMarks": {},
- "savedAt": "2026-12-24T17:49:52.247Z",
+ "savedAt": "2026-12-24T17:49:59.236Z",
  "from": "PC"
 }
