@@ -2741,14 +2741,15 @@ function renderList(){
   else if (S.sort === 'asc') syms.sort((a, b) => { const x = pq(a), y = pq(b); if (x === -Infinity || y === -Infinity) return (x === -Infinity) - (y === -Infinity); return x - y; });
   else if (S.sort === 'sym') syms.sort();
   listOrder = syms;
-  const newest = Math.max(0, ...syms.map(s => { const q = quoteOf(s); return q ? dayKey(q.last.t) : 0; }));
+  /* 암호화폐는 UTC 날짜라 주식보다 먼저 다음 날로 넘어가므로, 오래된 데이터 판단 기준에서 뺌 */
+  const newest = Math.max(0, ...syms.filter(s => !isCrypto(s)).map(s => { const q = quoteOf(s); return q ? dayKey(q.last.t) : 0; }));
   $('#sortBtn').textContent = (SORTS.find(s => s[0] === S.sort) || SORTS[0])[1] + ' ⇅';
   const hits = alertHits();
   $('#list').innerHTML = syms.length ? syms.map(s => {
     const q = quoteOf(s), cp = q ? curPx(s) : null;
     const lp = cp ? cp.c : q ? q.last.c : null, lpct = cp && cp.pct != null ? cp.pct : q ? q.pct : null;
     const col = q ? ((cp ? (lpct != null ? lpct >= 0 : cp.c >= q.last.c) : q.chg >= 0) ? 'var(--up)' : 'var(--down)') : '';
-    const stale = q && dayKey(q.last.t) < newest;
+    const stale = q && !isCrypto(s) && dayKey(q.last.t) < newest;
     return `<li class="${s === S.sym ? 'on' : ''}" data-li="${esc(s)}"${S.sort === 'manual' ? ' draggable="true"' : ''}><button class="wr" data-sym="${esc(s)}"><span class="ws" style="${q ? `color:${col};` : ''}${symColorHex(s) ? `color:${symColorHex(s)}!important` : ''}"><span class="wmk"${symMarks[s] ? ` style="background:${symMarks[s]}" title="관심 표시"` : ''}></span>${(bx => bx ? `<span class="wbx ${bx.k}" title="${esc(bx.t)}"></span>` : '')(boxStateOf(s))}${esc(s)}${hits.has(s) ? '<span class="bell" title="알림선 도달">●</span>' : ''}</span>${spark(s)}<span class="wp" style="color:${col}">${q ? fp(lp) : '–'}</span><span class="wn">${esc(NAMES[s] || '')}${cp ? ` <span class="wd" style="color:${SESS[cp.sess].c}" title="${SESS[cp.sess].n} 실시간 (뉴욕 ${cp.time || '-'}) · ${fmtShort(q.last.t)} 종가 ${fp(q.last.c)}">${SESS[cp.sess].n}</span>` : q ? ` <span class="wd${stale ? ' stale' : ''}" title="${stale ? '다른 종목보다 오래된 데이터' : '마지막 데이터 날짜'}">${fmtShort(q.last.t).slice(3)}</span>` : ''}</span><span class="wc${q ? '' : ' none'}" style="color:${col}">${q ? (lpct == null ? '' : `${sgn(lpct)}${lpct.toFixed(2)}%`) : '데이터 없음'}</span></button><button class="wrm" data-rm="${esc(s)}" aria-label="${esc(s)} 폴더에서 빼기" title="이 폴더에서 빼기">✕</button></li>`;
   }).join('') : `<li style="padding:16px 12px;color:var(--muted);display:block">이 폴더는 비어 있습니다. 아래 칸에 종목 코드를 넣어 추가하세요.</li>`;
 }
