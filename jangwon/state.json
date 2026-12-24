@@ -68,7 +68,8 @@
     "ALAB",
     "BTC-USD",
     "ETH-USD",
-    "BUG"
+    "BUG",
+    "AMZN"
    ]
   },
   {
@@ -138,6 +139,6 @@
  "palette": {},
  "myColors": [],
  "symMarks": {},
- "savedAt": "2026-12-24T17:47:33.238Z",
+ "savedAt": "2026-12-24T17:47:39.244Z",
  "from": "PC"
 }
