@@ -21,9 +21,9 @@
     "AVGO",
     "VST",
     "VRT",
+    "COHR",
     "AMD",
     "SNOW",
-    "COHR",
     "MRVL",
     "BE",
     "DELL",
@@ -139,6 +139,6 @@
  "palette": {},
  "myColors": [],
  "symMarks": {},
- "savedAt": "2026-12-24T17:50:09.245Z",
+ "savedAt": "2026-12-24T17:50:13.238Z",
  "from": "PC"
 }
