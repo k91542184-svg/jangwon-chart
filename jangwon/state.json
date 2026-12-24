@@ -47,6 +47,7 @@
     "SKHY",
     "GEV",
     "GLW",
+    "AMZN",
     "VST",
     "LITE",
     "NVT",
@@ -55,7 +56,6 @@
     "NVTS",
     "CLS",
     "DRAM",
-    "AMZN",
     "CIEN",
     "AMAT",
     "AAOI",
@@ -139,6 +139,6 @@
  "palette": {},
  "myColors": [],
  "symMarks": {},
- "savedAt": "2026-12-24T17:47:45.249Z",
+ "savedAt": "2026-12-24T17:47:49.237Z",
  "from": "PC"
 }
