@@ -21,6 +21,7 @@
   "VRT",
   "SNOW",
   "SEI",
+  "AMZN",
   "DELL",
   "PLTR",
   "AVGO",
@@ -29,7 +30,6 @@
   "MU",
   "STX",
   "ASX",
-  "AMZN",
   "CRWD",
   "NET",
   "PANW",
@@ -86,6 +86,6 @@
   "box": true,
   "sig": true
  },
- "savedAt": "2026-12-24T17:43:54.418Z",
+ "savedAt": "2026-12-24T17:43:58.304Z",
  "from": "PC"
 }
