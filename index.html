@@ -369,6 +369,8 @@ kbd{font-family:inherit;font-size:11px;border:1px solid var(--line);border-botto
 }
 @media (max-width:720px){
   #body{flex-direction:column}
+  /* 휴대폰: 실시간 시세를 종목 이름 바로 옆에 (전에는 위쪽 줄 오른쪽 끝에 가려져 있었음) */
+  #wlBtn,#symBtn{order:-2}#rtBox{order:-1}
   #tools{order:2;width:auto;height:46px;flex-direction:row;padding:5px 6px;border-right:0;border-top:1px solid var(--line);overflow-x:auto;overflow-y:hidden}
   .sep{width:1px;height:24px;margin:0 4px}
   #legend{max-width:calc(100% - 80px);font-size:11px}
@@ -867,15 +869,17 @@ function aggDaily(intra){
   if (cur) out.push(cur);
   return out;
 }
-function aggIntra(intra, m){
-  const out = []; let cur = null, key = null, dk = null, m0 = 0;
+/* ph = 봉 시작 분의 어긋남 (TNX처럼 서버 30분봉이 08:20·08:50으로 오는 종목은 20) */
+function aggIntra(intra, m, ph = 0){
+  const out = []; let cur = null, key = null;
   for (const b of intra){
     const d = new Date(b.t), k0 = dayKey(b.t), mins = d.getHours() * 60 + d.getMinutes();
-    if (k0 !== dk){ dk = k0; m0 = mins; }
-    /* 60분처럼 30분보다 긴 봉은 장 구분 경계(09:30·16:00)를 넘지 않게 묶음 (장전 …08:30~09:30, 장중 09:30~, 장후 16:00~) */
-    const k = m > 30 ? k0 * 1000 + (mins < 570 ? 100 + Math.floor((mins - 570) / m) : mins >= 960 ? 600 + Math.floor((mins - 960) / m) : 300 + Math.floor((mins - 570) / m))
-                     : k0 * 1000 + Math.floor((mins - m0) / m);
-    if (k !== key){ if (cur) out.push(cur); key = k; cur = {t:b.t, o:b.o, h:b.h, l:b.l, c:b.c, v:b.v}; }
+    /* 60분처럼 30분보다 긴 봉은 장 구분 경계(09:30·장 마감)를 넘지 않게 묶음 (장전 …08:30~09:30, 장중 09:30~, 장후 16:00~, 조기 폐장일은 13:00~) */
+    const ce = m > 30 ? closeMin(b.t) : 960;
+    const k = m > 30 ? k0 * 1000 + (mins < 570 ? 100 + Math.floor((mins - 570) / m) : mins >= ce ? 600 + Math.floor((mins - ce) / m) : 300 + Math.floor((mins - 570) / m))
+                     : b.t - ((mins - ph + m) % m) * 60000;
+    /* 30분 이하 봉은 시계 기준(정각·30분)으로 맞춤: 첫 거래가 04:10이어도 04:00 봉 */
+    if (k !== key){ if (cur) out.push(cur); key = k; cur = {t:m > 30 ? b.t : b.t - ((mins - ph + m) % m) * 60000, o:b.o, h:b.h, l:b.l, c:b.c, v:b.v}; }
     else { if (b.h > cur.h) cur.h = b.h; if (b.l < cur.l) cur.l = b.l; cur.c = b.c; cur.v += b.v; }
   }
   if (cur) out.push(cur);
@@ -920,16 +924,30 @@ function dailyOf(T){
   const key = (T.live ? T.live.k : '') + '#' + (T.gap ? T.gap.k : '') + '#' + base.length;
   if (T._lk !== key){
     let out = base, end = base[base.length - 1].t;
-    if (T.gap){ const add = T.gap.bars.filter(b => b.t > end); if (add.length){ out = out.concat(add); end = add[add.length - 1].t; } }
+    if (T.gap && T.gap.bars.length){
+      const crypto = isCrypto(T.sym), have = new Set(base.slice(-40).map(b => b.t)), t0 = base[Math.max(0, base.length - 40)].t;
+      const lt = crypto || !T.live ? null : T.live.t; /* 오늘 봉은 시세(정확한 값)를 우선 */
+      const add = T.gap.bars.filter(b => b.t > t0 && !have.has(b.t) && b.t !== lt);
+      if (add.length){ out = out.concat(add).sort((a, b) => a.t - b.t); }
+      /* 암호화폐: 서버가 받을 때 진행 중이던 마지막 날을 이어서 채움 */
+      const m = crypto && T.gap.bars.find(b => b.t === end);
+      if (m) out = out.map(b => b.t === end ? {...b, h:Math.max(b.h, m.h), l:Math.min(b.l, m.l), c:m.c} : b);
+      end = out[out.length - 1].t;
+    }
     if (T.live && T.live.t > end) out = out.concat([T.live]);
     else if (T.live && T.live.t === end && isCrypto(T.sym)){
-      /* 암호화폐: 서버 일봉의 오늘(진행 중) 봉을 현재가로 이어서 움직임 */
+      /* 암호화폐: 오늘(UTC, 진행 중) 봉을 현재가로 이어서 움직임 */
       const b = out[out.length - 1], c = T.live.c;
       out = out.slice(0, -1).concat([{...b, c, h:Math.max(b.h, c), l:Math.min(b.l, c), live:true}]);
     }
     T._dl = out; T._lk = key;
   }
   return T._dl;
+}
+/* 30분·1시간봉 뒤쪽을 이어 붙일 분봉 종류: 1분봉이 서버 마지막 봉까지 닿으면 1분, 아니면 5분 */
+function tailTf(T){
+  const L = T && T.x1, b = T && T.intra;
+  return L && L.bars.length && b && b.length && L.bars[0].t > b[b.length - 1].t + 30 * 60000 && L.bars[0].t - b[b.length - 1].t > 60 * 60000 ? '5' : '1';
 }
 function seriesFor(T, tf){
   if (!T) return {bars:[], err:'nodata'};
@@ -945,11 +963,17 @@ function seriesFor(T, tf){
     if (T.im > m || m % T.im) return {bars:[], err:'coarse'};
     let base = T.intra;
     if (!T.demo && T.im === 30){
-      const L = T.x5;
-      if (!L) liveIntraLoad(T.sym, '5', true);
+      /* CNBC 5분봉은 시작 시각이 09:29처럼 어긋나 있어, 정확한 1분봉(최근 약 2일)을 먼저 쓰고 그보다 오래 비었을 때만 5분봉을 씀 */
+      const tail = tailTf(T), L = T['x' + tail];
+      if (!L) liveIntraLoad(T.sym, tail, true);
       else if (L.bars.length){
-        const lastT = base[base.length - 1].t, add = L.bars.filter(b => b.t >= lastT + 30 * 60000);
-        if (add.length) base = base.concat(aggIntra(add, 30).map(b => ({...b, live:true})));
+        /* 서버가 받을 때 진행 중이던 마지막 30분봉은 덜 채워져 있으므로, 분봉이 그 시작부터 있으면 그 봉부터 다시 만듦 */
+        const lastB = base[base.length - 1], redo = L.bars[0].t <= lastB.t, from = redo ? lastB.t : lastB.t + 30 * 60000;
+        const add = aggIntra(L.bars.filter(b => b.t >= from), 30, new Date(lastB.t).getMinutes() % 30).map(b => ({...b, live:true}));
+        if (add.length){
+          if (redo && add[0].t === lastB.t){ const a0 = add[0]; add[0] = {...a0, o:lastB.o, h:Math.max(a0.h, lastB.h), l:Math.min(a0.l, lastB.l), v:Math.max(a0.v, lastB.v)}; base = base.slice(0, -1); }
+          base = base.concat(add);
+        }
       }
     }
     return {bars: m === T.im ? base : aggIntra(base, m)};
@@ -1132,8 +1156,32 @@ const isLiveTf = tf => tf === '1' || tf === '5';
 /* 장 구분 (분봉 시각은 뉴욕 시간 그대로 저장되어 있음) */
 /* 미국 23시간 장 [2026-12-06 시작]: 야간 21:00~04:00 · 장전 04:00~09:30 · 장중 09:30~16:00 · 장후 16:00~20:00 (뉴욕 시간, 20:00~21:00 휴장) */
 const SESS = {ovn:{n:'야간', c:'#6b7280', bg:'rgba(107,114,128,0.10)'}, pre:{n:'장전', c:'#2563eb', bg:'rgba(37,99,235,0.07)'}, reg:{n:'장중', c:'#16a34a', bg:''}, post:{n:'장후', c:'#9333ea', bg:'rgba(147,51,234,0.08)'}};
-const sessOfMin = m => m >= 1260 || m < 240 ? 'ovn' : m < 570 ? 'pre' : m >= 960 ? 'post' : 'reg';
-const sessOf = t => { const d = new Date(t); return sessOfMin(d.getHours() * 60 + d.getMinutes()); };
+/* 미국 증시 휴장일·조기 폐장(13:00) — NYSE 규칙으로 계산 (임시 휴장은 포함하지 않음) */
+const calCache = {};
+function usCal(y){
+  if (calCache[y]) return calCache[y];
+  const off = new Set(), early = new Set(), k = d => dayKey(d.getTime()), D = (m, d) => new Date(y, m, d);
+  const nth = (m, wd, n) => { const f = D(m, 1); return D(m, 1 + (wd - f.getDay() + 7) % 7 + (n - 1) * 7); };
+  const obs = (m, d) => { const x = D(m, d), w = x.getDay(); return w === 6 ? D(m, d - 1) : w === 0 ? D(m, d + 1) : x; };
+  if (D(0, 1).getDay() !== 6) off.add(k(obs(0, 1))); /* 1/1이 토요일이면 대체 휴장 없음 */
+  off.add(k(nth(0, 1, 3))); off.add(k(nth(1, 1, 3)));
+  /* 성금요일 = 부활절 이틀 전 */
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, h = (19 * a + b - Math.floor(b / 4) - Math.floor((b - Math.floor((b + 8) / 25) + 1) / 3) + 15) % 30;
+  const l = (32 + 2 * (b % 4) + 2 * Math.floor(c / 4) - h - c % 4) % 7, q = Math.floor((a + 11 * h + 22 * l) / 451), e = h + l - 7 * q + 114;
+  off.add(k(D(Math.floor(e / 31) - 1, e % 31 + 1 - 2)));
+  const may31 = D(4, 31); off.add(k(D(4, 31 - (may31.getDay() + 6) % 7)));
+  if (y >= 2022) off.add(k(obs(5, 19)));
+  off.add(k(obs(6, 4))); off.add(k(nth(8, 1, 1)));
+  const tg = nth(10, 4, 4); off.add(k(tg)); early.add(k(D(10, tg.getDate() + 1)));
+  off.add(k(obs(11, 25)));
+  [D(6, 3), D(11, 24)].forEach(x => { const w = x.getDay(); if (w > 0 && w < 5 && !off.has(k(x))) early.add(k(x)); });
+  return calCache[y] = {off, early};
+}
+const isTradeDay = t => { const d = new Date(t), w = d.getDay(); return w > 0 && w < 6 && !usCal(d.getFullYear()).off.has(dayKey(t)); };
+/* 정규장이 끝나는 시각(분): 보통 16:00, 조기 폐장일 13:00 */
+const closeMin = t => usCal(new Date(t).getFullYear()).early.has(dayKey(t)) ? 780 : 960;
+const sessOfMin = (m, end) => m >= 1260 || m < 240 ? 'ovn' : m < 570 ? 'pre' : m >= (end || 960) ? 'post' : 'reg';
+const sessOf = t => { const d = new Date(t); return sessOfMin(d.getHours() * 60 + d.getMinutes(), closeMin(t)); };
 const isIntra = () => S.tf === '30' || S.tf === '60' || isLiveTf(S.tf);
 function fmtFull(t){
   const d = new Date(t), base = `${d.getFullYear()}.${p2(d.getMonth() + 1)}`;
@@ -2772,8 +2820,9 @@ fmenu.addEventListener('click', async e => {
 });
 
 /* ask dialog */
-let askResolve = null;
+let askResolve = null, askAt = 0;
 function ask(title, text, value, okText){
+  askAt = Date.now();
   $('#askTitle').textContent = title; $('#askText').textContent = text || ''; $('#askText').hidden = !text;
   $('#askField').hidden = value == null; $('#askInput').value = value || '';
   $('#askOk').textContent = okText || '확인'; $('#askOk').className = 'btn ' + (okText === '삭제' ? 'danger' : 'primary');
@@ -2874,6 +2923,8 @@ $('#quote').addEventListener('change', e => {
 /* ================= overlays ================= */
 function openOv(id){ document.querySelectorAll('.ov.open').forEach(o => o.classList.remove('open')); $(id).classList.add('open'); }
 document.querySelectorAll('.ov').forEach(o => o.addEventListener('click', e => {
+  /* 휴대폰: 차트를 눌러 입력창이 열린 바로 그 터치가 창 바깥 클릭으로 이어져 곧바로 닫히는 것 방지 */
+  if (e.target === o && o.id === 'askOv' && Date.now() - askAt < 600) return;
   if (e.target === o || e.target.closest('[data-close]')){ o.classList.remove('open'); if (o.id === 'askOv') closeAsk(null); }
 }));
 $('#helpBtn').addEventListener('click', () => openOv('#helpOv'));
@@ -4024,11 +4075,11 @@ function nyParts(){
   const o = {}; f.formatToParts(new Date()).forEach(p => { o[p.type] = p.value; });
   return {y:+o.year, m:+o.month, d:+o.day, h:+o.hour % 24, mi:+o.minute};
 }
-/* the most recent US session whose close (16:00 ET, plus 30 min margin) has passed; weekends skipped, holidays not */
+/* the most recent US session whose close (16:00 ET, plus 30 min margin) has passed; 주말·휴장일 제외, 조기 폐장 반영 */
 function expectedSession(){
   const p = nyParts(); const x = new Date(p.y, p.m - 1, p.d);
-  if (p.h * 60 + p.mi < 16 * 60 + 30) x.setDate(x.getDate() - 1);
-  while (x.getDay() === 0 || x.getDay() === 6) x.setDate(x.getDate() - 1);
+  if (p.h * 60 + p.mi < closeMin(x.getTime()) + 30) x.setDate(x.getDate() - 1);
+  while (!isTradeDay(x.getTime())) x.setDate(x.getDate() - 1);
   return dayKey(x.getTime());
 }
 async function getJSON(path){
@@ -4062,7 +4113,8 @@ async function srvSync(manual){
       /* 같은 날짜라도 값이 바뀌면(장중 미완성 일봉 → 마감 종가) 다시 받도록 dv(날짜|종가|거래량)로 비교 */
       const dver = m.dv || m.d;
       if (m.d && (fresh || T.srvD !== dver || !T.daily)) jobs.push([s, 'd', dver]);
-      if (m.m && (fresh || T.srvM !== m.m || !T.intra)) jobs.push([s, 'm', m.m]);
+      const mver = m.mv || m.m;
+      if (m.m && (fresh || T.srvM !== mver || !T.intra)) jobs.push([s, 'm', mver]);
     }
     const total = jobs.length, changed = new Set(); let done = 0, failed = 0;
     const worker = async () => {
@@ -4245,7 +4297,7 @@ const RT_CNBC = {SPX:'.SPX', IXIC:'.IXIC', DJI:'.DJI', TNX:'US10Y', VIX:'.VIX'};
 const isCrypto = s => /^[A-Z0-9]{2,6}-USD$/.test(String(s || ''));
 const RT_YH = {SPX:'^GSPC', IXIC:'^IXIC', DJI:'^DJI', TNX:'^TNX', VIX:'^VIX'};
 const RT_EVERY = 60 * 1000, RT_FAST = 10 * 1000;
-const rt = {q:{}, at:0, err:'', src:'', busy:false, timer:0};
+const rt = {q:{}, at:0, tried:0, err:'', src:'', busy:false, timer:0};
 const rtNum = x => { if (/^\s*UNCH/i.test(String(x == null ? '' : x))) return 0; const v = parseFloat(String(x == null ? '' : x).replace(/[,%+\s]/g, '')); return isFinite(v) ? v : null; };
 /* 시세 받는 시간 (뉴욕): 일요일 21:00 ~ 금요일 20:00, 매일 20:00~21:00 휴장은 쉼 (23시간 장) */
 function rtWindow(){
@@ -4260,14 +4312,14 @@ function rtWindow(){
 const hmMin = t => { const m = String(t || '').match(/^(\d{1,2}):(\d{2})/); return m ? +m[1] * 60 + +m[2] : null; };
 /* 시간외 시세의 구간: 뉴욕 시각으로 판정 (CNBC 종류 표기가 야간을 따로 구분하지 않을 수 있어 시각 우선) */
 function extSess(ext){
-  const m = hmMin(ext.time); if (m != null && sessOfMin(m) !== 'reg') return sessOfMin(m);
+  const m = hmMin(ext.time); if (m != null && sessOfMin(m, closeMin(nyNow().day)) !== 'reg') return sessOfMin(m, closeMin(nyNow().day));
   return /PRE/.test(ext.type) ? 'pre' : /POST/.test(ext.type) ? 'post' : 'ovn';
 }
 /* 지금 정규장이면 null, 아니면 시간외(야간·장전·장후) 최신 시세 */
 function rtExtOf(q){
   if (!q || !q.ext || !(q.ext.c > 0) || /REG/.test(q.ext.type)) return null;
   const np = nyParts(), nm = np.h * 60 + np.mi, today = `${np.y}-${p2(np.m)}-${p2(np.d)}`;
-  if (q.st === 'REG_MKT' && q.date === today && nm >= 570 && nm < 960) return null;
+  if (q.st === 'REG_MKT' && q.date === today && nm >= 570 && nm < closeMin(nyNow().day)) return null;
   return q.ext;
 }
 /* 가격 표시용 현재가 [장원 2026-12-07]: 시간외 시세가 있으면 그 값 (일봉 캔들·이평선은 정규장 가격 그대로) */
@@ -4285,13 +4337,21 @@ function nyClock(txt){
   const m = String(txt || '').match(/(\d{1,2}):(\d{2})\s*(AM|PM)/i); if (!m) return '';
   let h = +m[1] % 12; if (/pm/i.test(m[3])) h += 12; return `${p2(h)}:${m[2]}`;
 }
+/* 응답이 오지 않는 연결(휴대폰 통신망 전환 등)에 묶여 시세가 멈추지 않도록 15초 뒤 끊음 */
+async function tfetch(url){
+  const ac = new AbortController(), id = setTimeout(() => ac.abort(), 15000);
+  try { const r = await fetch(url, {cache:'no-store', signal:ac.signal}); const text = await r.text(); return {ok:r.ok, status:r.status, json:async () => JSON.parse(text)}; }
+  finally { clearTimeout(id); }
+}
 async function rtFromCnbc(syms){
-  const out = {};
-  for (let k = 0; k < syms.length; k += 40){
-    const part = syms.slice(k, k + 40), back = {};
+  const out = {}, parts = []; let err = null;
+  for (let k = 0; k < syms.length; k += 40) parts.push(syms.slice(k, k + 40));
+  /* 40종목씩 동시에 받고, 한 묶음이 실패해도 나머지는 반영 */
+  await Promise.all(parts.map(async part => { try {
+    const back = {};
     part.forEach(s => { back[cnbcSym(s).toUpperCase()] = s; });
     const url = 'https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol?symbols=' + encodeURIComponent(part.map(cnbcSym).join('|')) + '&requestMethod=itv&noform=1&partnerId=2&fund=1&exthrs=1&output=json&events=1';
-    const r = await fetch(url, {cache:'no-store'});
+    const r = await tfetch(url);
     if (!r.ok) throw new Error('CNBC ' + r.status);
     const j = await r.json(), list = ((j || {}).FormattedQuoteResult || {}).FormattedQuote || [];
     list.forEach(x => {
@@ -4304,8 +4364,8 @@ async function rtFromCnbc(syms){
         ext:ex && rtNum(ex.last) != null ? {type:String(ex.type || ''), c:rtNum(ex.last), chg:rtNum(ex.change), pct:rtNum(ex.change_pct), time:nyClock(ex.last_timedate)} : null
       };
     });
-  }
-  if (!Object.keys(out).length) throw new Error('CNBC 응답에 값이 없음');
+  } catch(e){ err = e; } }));
+  if (!Object.keys(out).length) throw err || new Error('CNBC 응답에 값이 없음');
   return out;
 }
 /* PC 프로그램 전용 예비 출처: Yahoo 1분봉 (장전·장후 포함) */
@@ -4345,7 +4405,7 @@ async function rtFromYahoo(syms){
 /* 1분봉·5분봉 (장전·장중·장후 포함): CNBC 1D(1분, 최근 약 2일)·5D(5분, 최근 약 8거래일). PC 프로그램은 실패 시 Yahoo로 대신 받음 */
 const liveBusy = new Set();
 async function liveFromCnbc(sym, tf){
-  const j = await (await fetch(`https://ts-api.cnbc.com/harmony/app/charts/${tf === '1' ? '1D' : '5D'}.json?symbol=${encodeURIComponent(cnbcSym(sym))}`, {cache:'no-store'})).json();
+  const j = await (await tfetch(`https://ts-api.cnbc.com/harmony/app/charts/${tf === '1' ? '1D' : '5D'}.json?symbol=${encodeURIComponent(cnbcSym(sym))}`)).json();
   const rows = ((j || {}).barData || {}).priceBars || [];
   return rows.map(r => ({t:pdate(String(r.tradeTime).slice(0, 12)), o:+r.open, h:+r.high, l:+r.low, c:+r.close, v:+r.volume || 0}));
 }
@@ -4365,26 +4425,54 @@ async function liveFromYahoo(sym, tf){
 /* 빠진 일봉 보충: GitHub 예약 실행이 몇 시간씩 늦어 서버 마감 데이터가 비면, CNBC 일봉(최근 약 1년)으로
    서버 마지막 날 다음 ~ 오늘 전날까지의 확정 일봉을 임시로 채웁니다. 서버 데이터가 오면 그쪽이 우선입니다. */
 const gapBusy = new Set();
+const nyNow = () => { const p = nyParts(); return {day:new Date(p.y, p.m - 1, p.d).getTime(), min:p.h * 60 + p.mi}; };
+/* 암호화폐 일봉은 UTC 하루 기준: 뉴욕 시각 값(t) → UTC 날짜 (자정 시각 값) */
+function nyUtcOff(){ const p = nyParts(); return Math.round((Date.now() - Date.UTC(p.y, p.m - 1, p.d, p.h, p.mi)) / 1800000) * 1800000; }
+function utcDayOf(t, off){ const d = new Date(t), u = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes()) + off); return new Date(u.getUTCFullYear(), u.getUTCMonth(), u.getUTCDate()).getTime(); }
+const utcToday = () => { const u = new Date(); return new Date(u.getUTCFullYear(), u.getUTCMonth(), u.getUTCDate()).getTime(); };
 function gapNeeded(T){
   if (!T || T.demo || !T.daily || !T.daily.length) return false;
-  const p = nyParts(), today = new Date(p.y, p.m - 1, p.d).getTime(), last = T.daily[T.daily.length - 1].t;
-  const x = new Date(last); x.setDate(x.getDate() + 1);
-  if (isCrypto(T.sym)) return false; /* 암호화폐는 서버 일봉에 오늘(진행 중)까지 들어 있음 */
-  while (x.getTime() < today){ if (x.getDay() > 0 && x.getDay() < 6) return true; x.setDate(x.getDate() + 1); }
-  /* 오늘 장 마감(16:00) 뒤에는 오늘 일봉도 확정 값으로 받음 */
-  return p.h * 60 + p.mi >= 16 * 60 + 5 && last < today && new Date(today).getDay() > 0 && new Date(today).getDay() < 6;
+  if (isCrypto(T.sym)) return true; /* 서버 일봉의 마지막 날은 늘 진행 중에 받은 값이라 이어서 채움 */
+  const {day:today, min} = nyNow(), D = T.daily, last = D[D.length - 1].t;
+  /* 최근 15거래일 사이에 빠진 날이 있는지 (중간이 빠진 경우 포함) */
+  const have = new Set(D.slice(-25).map(b => b.t)), first = D[0].t, x = new Date(today);
+  for (let k = 0; k < 15;){
+    x.setDate(x.getDate() - 1); const t = x.getTime(); if (t <= first) break;
+    if (!isTradeDay(t)) continue;
+    k++; if (!have.has(t)) return true;
+  }
+  /* 오늘 장 마감 뒤에는 오늘 일봉도 확정 값으로 받음 */
+  return isTradeDay(today) && min >= closeMin(today) + 5 && last < today;
+}
+/* 암호화폐: CNBC 5분봉(최근 약 10일)을 UTC 하루로 묶어, 서버 마지막 날부터 오늘까지 채움 */
+async function cryptoDays(T){
+  const off = nyUtcOff(), last = T.daily[T.daily.length - 1].t, src = (await liveFromCnbc(T.sym, '5')).filter(b => isFinite(b.t) && b.o > 0 && b.c > 0).sort((a, b) => a.t - b.t);
+  const out = []; let cur = null;
+  for (const b of src){
+    const d = utcDayOf(b.t, off); if (d < last) continue;
+    if (!cur || cur.t !== d){ cur = {t:d, o:b.o, h:Math.max(b.h, b.o, b.c), l:Math.min(b.l, b.o, b.c), c:b.c, v:0, gap:true, live:d === utcToday()}; out.push(cur); }
+    else { cur.h = Math.max(cur.h, b.h, b.c); cur.l = Math.min(cur.l, b.l, b.c); cur.c = b.c; }
+  }
+  /* 5분봉이 그날 처음부터 있지 않은 첫날(서버에 없는 날)은 시가를 알 수 없으므로 버림 */
+  if (out.length && src.length && utcDayOf(src[0].t, off) === out[0].t && out[0].t !== last) out.shift();
+  return out;
 }
 async function gapLoad(sym){
   const T = tickers[sym]; if (!gapNeeded(T) || gapBusy.has(sym)) return false;
   if (T.gap && Date.now() - T.gap.at < 10 * 60 * 1000 && T.gap.base === T.daily.length) return false;
   gapBusy.add(sym);
   try {
-    const j = await (await fetch(`https://ts-api.cnbc.com/harmony/app/charts/1M.json?symbol=${encodeURIComponent(cnbcSym(sym))}`, {cache:'no-store'})).json();
-    const p = nyParts(), today = new Date(p.y, p.m - 1, p.d).getTime(), done = p.h * 60 + p.mi >= 16 * 60 + 5;
-    const last = T.daily[T.daily.length - 1].t;
-    const bars = (((j || {}).barData || {}).priceBars || []).map(r => ({t:pdate(String(r.tradeTime).slice(0, 8)), o:+r.open, h:+r.high, l:+r.low, c:+r.close, v:+r.volume || 0, gap:true}))
-      .filter(b => isFinite(b.t) && b.t > last && (b.t < today || (done && b.t === today)) && b.o > 0 && b.c > 0 && new Date(b.t).getDay() > 0 && new Date(b.t).getDay() < 6)
+    let bars;
+    if (isCrypto(sym)) bars = await cryptoDays(T);
+    else {
+    const j = await (await tfetch(`https://ts-api.cnbc.com/harmony/app/charts/1M.json?symbol=${encodeURIComponent(cnbcSym(sym))}`)).json();
+    const {day:today, min} = nyNow(), done = min >= closeMin(today) + 5, isIdx = !!RT_CNBC[sym];
+    const D = T.daily, have = new Set(D.slice(-40).map(b => b.t)), first = D[Math.max(0, D.length - 25)].t;
+    /* 거래량이 0인 주식 일봉은 CNBC의 미확정 값이라 쓰지 않음 */
+    bars = (((j || {}).barData || {}).priceBars || []).map(r => ({t:pdate(String(r.tradeTime).slice(0, 8)), o:+r.open, h:+r.high, l:+r.low, c:+r.close, v:+r.volume || 0, gap:true}))
+      .filter(b => isFinite(b.t) && b.t > first && !have.has(b.t) && (b.t < today || (done && b.t === today)) && b.o > 0 && b.c > 0 && (isIdx || b.v > 0) && isTradeDay(b.t))
       .map(b => ({...b, h:Math.max(b.h, b.o, b.c), l:Math.min(b.l, b.o, b.c)})).sort((a, b) => a.t - b.t);
+    }
     const k = bars.map(b => b.t + '|' + b.c + '|' + b.v).join(',');
     const changed = !T.gap || T.gap.k !== k;
     T.gap = {bars, k, at:Date.now(), base:T.daily.length};
@@ -4400,6 +4488,7 @@ async function gapFillAll(){
   const jobs = syms.slice();
   const worker = async () => { while (jobs.length){ const s = jobs.shift(); if (await gapLoad(s)){ any = true; if (s === S.sym) cur = true; } } };
   await Promise.all(Array.from({length:Math.min(4, jobs.length)}, worker));
+  if (any && rtApply()) cur = true; /* 빠진 날을 채운 뒤 오늘 봉(실시간)을 바로 이어 붙임 */
   if (cur){ const n0 = R.n, atEnd = view.end >= R.n - 1; rebuild(); if (atEnd && R.n > n0) view.end += R.n - n0; }
   if (any){ renderList(); const qp = $('#quote'); if (!qp.classList.contains('closed') && !qp.contains(document.activeElement)) renderQuote(); inv(); }
 }
@@ -4435,7 +4524,7 @@ async function liveIntraLoad(sym, tf, quiet){
   if (bars && bars.length && old && old.bars.length){ const lt = bars[bars.length - 1].t; old.bars.forEach(b => { if (b.tick && b.t > lt) bars.push(b); }); }
   if (!bars || !bars.length){ if (!old || !old.bars.length) T['x' + tf] = {bars:[], err:err || '데이터 없음', at:Date.now()}; }
   else T['x' + tf] = {bars, err:'', at:Date.now()};
-  if (sym === S.sym && (S.tf === tf || (tf === '5' && (S.tf === '30' || S.tf === '60')))){
+  if (sym === S.sym && (S.tf === tf || S.tf === '30' || S.tf === '60')){
     const first = !old || !old.bars.length, n0 = R.n, atEnd = view.end >= R.n - 1;
     rebuild(); syncBar();
     if (first) resetView(); else { if (atEnd && R.n > n0) view.end += R.n - n0; inv(); }
@@ -4446,9 +4535,13 @@ function rtApply(){
   for (const [sym, q] of Object.entries(rt.q)){
     const T = tickers[sym]; if (!T || T.demo) continue;
     let live = null;
-    const t = q.date ? pdate(q.date) : NaN, wd = isFinite(t) ? new Date(t).getDay() : -1;
+    const t = q.date ? pdate(q.date) : NaN;
     /* 주말 날짜(CNBC 지수가 토요일 날짜로 오는 경우)로는 임시 캔들을 만들지 않음 */
-    if (isFinite(t) && (isCrypto(sym) || (wd > 0 && wd < 6)) && q.o > 0 && q.h > 0 && q.l > 0 && q.c > 0){
+    if (isCrypto(sym)){
+      /* 암호화폐: CNBC의 시가·고가·저가는 하루 기준이 달라 쓰지 않고, 현재가로만 오늘(UTC) 봉을 움직임 */
+      const dl = T.gap && T.gap.bars.length ? T.gap.bars[T.gap.bars.length - 1] : T.daily && T.daily[T.daily.length - 1], u = utcToday();
+      if (q.c > 0 && dl && (dl.t === u || u - dl.t < 26 * 3600000)){ const o = dl.t === u ? q.c : dl.c; live = {t:u, o, h:Math.max(o, q.c), l:Math.min(o, q.c), c:q.c, v:0, live:true}; live.k = [u, live.o, live.c].join('|'); }
+    } else if (isFinite(t) && isTradeDay(t) && q.o > 0 && q.h > 0 && q.l > 0 && q.c > 0){
       live = {t, o:q.o, h:Math.max(q.h, q.o, q.c), l:Math.min(q.l, q.o, q.c), c:q.c, v:q.v || 0, live:true};
       live.k = [live.t, live.o, live.h, live.l, live.c, live.v].join('|');
     }
@@ -4468,7 +4561,7 @@ function rtRender(){
   };
   const ext = rtExtOf(q);
   const np = nyParts(), nm = np.h * 60 + np.mi, today = `${np.y}-${p2(np.m)}-${p2(np.d)}`;
-  const regNow = isCrypto(S.sym) ? !!q.c : q.st === 'REG_MKT' && q.date === today && nm >= 570 && nm < 960; /* 지수는 장 전에도 REG_MKT로 오므로 날짜·시간까지 확인 */
+  const regNow = isCrypto(S.sym) ? !!q.c : q.st === 'REG_MKT' && q.date === today && isTradeDay(nyNow().day) && nm >= 570 && nm < closeMin(nyNow().day); /* 지수는 장 전에도 REG_MKT로 오므로 날짜·시간까지 확인 */
   if (regNow && !ext){ el.innerHTML = fmtP(q.c, q.pct, `<b style="color:${SESS.reg.c}">장중</b>`, q.time, true); }
   else if (ext){ const k = extSess(ext); el.innerHTML = fmtP(ext.c, ext.pct, `<b style="color:${SESS[k].c}">${SESS[k].n}</b>`, ext.time, rtWindow()); }
   else { el.innerHTML = fmtP(q.c, q.pct, '종가', '', false); }
@@ -4484,7 +4577,7 @@ function rtQuoteLine(sym){
 /* fast = 보고 있는 종목만 빠르게 (RT_FAST마다), 아니면 관심목록 전체 (RT_EVERY마다) */
 async function rtPoll(fast){
   if (rt.busy){ if (!fast) setTimeout(() => rtPoll(), 2000); return; }
-  rt.busy = true;
+  rt.busy = true; rt.tried = Date.now();
   const open = rtWindow(), syms = (fast ? rtSyms().filter(s => s === S.sym) : rtSyms()).filter(s => open || isCrypto(s));
   try {
     if (!syms.length) return;
@@ -4494,10 +4587,10 @@ async function rtPoll(fast){
       try { q = await rtFromYahoo(syms); rt.src = 'Yahoo'; }
       catch(_){ throw e1; }
     }
-    rt.q = fast || !open ? Object.assign({}, rt.q, q) : q; rt.err = ''; rt.at = Date.now();
+    rt.q = Object.assign({}, rt.q, q); rt.err = ''; rt.at = Date.now();
     if (!fast){
       if (isLiveTf(S.tf)) liveIntraLoad(S.sym, S.tf, true);
-      else if (S.tf === '30' || S.tf === '60') liveIntraLoad(S.sym, '5', true);
+      else if (S.tf === '30' || S.tf === '60') liveIntraLoad(S.sym, tailTf(tickers[S.sym]), true);
       gapFillAll();
     }
     const cur = rtApply() | rtTickBar(S.sym);
@@ -4520,18 +4613,18 @@ function startRealtime(){
   rtPoll();
   /* 실시간 시세가 끊겨도 1분·5분 차트는 따로 1분마다 다시 받음 */
   setInterval(() => {
-    const lt = isLiveTf(S.tf) ? S.tf : (S.tf === '30' || S.tf === '60') ? '5' : null;
+    const lt = isLiveTf(S.tf) ? S.tf : (S.tf === '30' || S.tf === '60') ? tailTf(tickers[S.sym]) : null;
     if (lt && (rtWindow() || isCrypto(S.sym)) && !document.hidden && (!tickers[S.sym] || !tickers[S.sym]['x' + lt] || Date.now() - tickers[S.sym]['x' + lt].at > 28000)) liveIntraLoad(S.sym, lt, true);
   }, 10000);
   const anyCrypto = () => rtSyms().some(isCrypto);
   rt.timer = setInterval(() => { if ((rtWindow() || anyCrypto()) && !document.hidden) rtPoll(); }, RT_EVERY);
   /* 보고 있는 종목은 RT_FAST(10초)마다 따로 받아 현재가·임시 캔들을 거의 실시간으로 움직임 */
-  setInterval(() => { if ((rtWindow() || isCrypto(S.sym)) && !document.hidden && Date.now() - rt.at > RT_FAST - 1000) rtPoll(true); }, RT_FAST);
+  setInterval(() => { if ((rtWindow() || isCrypto(S.sym)) && !document.hidden && Date.now() - rt.tried >= RT_FAST - 500) rtPoll(true); }, 2000);
   /* 빠진 일봉 보충은 장 시간과 관계없이 확인 (주말·휴장에도 서버 갱신이 늦을 수 있음) */
   setInterval(() => { if (!document.hidden) gapFillAll(); }, 10 * 60 * 1000);
   if (!rtWindow()) setTimeout(gapFillAll, 3000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - rt.at > RT_EVERY) rtPoll(); });
-  window.addEventListener('online', rtPoll);
+  window.addEventListener('online', () => rtPoll());
 }
 
 /* PC·휴대폰 연동: 관심 폴더(순서 포함)·티커 글자색·색 슬롯·내 색·관심 색 점 */

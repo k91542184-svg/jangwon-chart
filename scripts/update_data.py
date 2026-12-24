@@ -5,7 +5,7 @@ config.json 의 폴더에 들어 있는 종목을 yfinance로 받아 data/ 폴�
 - data/m30/<종목>.json   : 30분봉 (yfinance는 최근 60일만 주므로 기존 파일에 이어 붙여 기간을 늘려 감)
 - data/meta.json         : 마지막 갱신 시각, 종목별 마지막 날짜, 실패한 종목
 """
-import json, math, os, sys, time, datetime as dt
+import json, math, os, re, sys, time, datetime as dt
 from pathlib import Path
 
 import yfinance as yf
@@ -55,10 +55,10 @@ def num(x):
     return None if math.isnan(x) else round(x, 4)
 
 
-def to_rows(df, fmt):
+def to_rows(df, fmt, tz="America/New_York"):
     idx = df.index
     if getattr(idx, "tz", None) is not None:
-        idx = idx.tz_convert("America/New_York")
+        idx = idx.tz_convert(tz)
     rows = []
     for ts, (_, r) in zip(idx, df.iterrows()):
         o, h, l, c = num(r.get("Open")), num(r.get("High")), num(r.get("Low")), num(r.get("Close"))
@@ -82,12 +82,38 @@ def history(sym, **kw):
     raise last
 
 
+def is_crypto(sym):
+    return bool(re.fullmatch(r"[A-Z0-9]{2,6}-USD", sym))
+
+
+def keep_missing(old_rows, new_rows, days=30):
+    """Yahoo가 최근 하루치를 빼고 보내는 일이 있음 (2026-12-23 갱신에서 전 종목 12/22 누락).
+    전에 받아 둔 최근 일봉 중 새 데이터에 없는 날은 그대로 살림. 분할 등으로 가격 기준이 바뀌었으면 살리지 않음."""
+    if not old_rows or not new_rows:
+        return new_rows, []
+    new = {r[0]: r for r in new_rows}
+    # 가격 기준 비교: 겹치는 최근 10일 종가 (맨 마지막 옛 봉은 진행 중이었을 수 있어 제외)
+    common = [r for r in old_rows[:-1] if r[0] in new][-10:]
+    if len(common) < 3 or any(abs(r[4] - new[r[0]][4]) / max(1e-9, abs(new[r[0]][4])) > 0.01 for r in common):
+        return new_rows, []
+    since = (dt.date.fromisoformat(new_rows[-1][0]) - dt.timedelta(days=days)).isoformat()
+    lost = [r for r in old_rows if r[0] not in new and r[0] >= max(since, new_rows[0][0])]
+    return (sorted(new_rows + lost, key=lambda r: r[0]) if lost else new_rows), [r[0] for r in lost]
+
+
 def merge_m30(old_rows, new_rows):
-    """기존 30분봉에 새 30분봉을 이어 붙임. 겹치는 시간의 가격이 0.5% 넘게 다르면(분할 등) 새 데이터로 교체."""
+    """기존 30분봉에 새 30분봉을 이어 붙임. 가격 기준이 바뀌었으면(분할 등) 새 데이터로 교체.
+    받을 때 진행 중이던 마지막 봉이나 몇 개 봉의 정정만으로 과거 데이터를 버리지 않도록, 겹치는 봉의 20% 넘게 다를 때만 교체."""
     old = {r[0]: r for r in old_rows}
-    bad = sum(1 for r in new_rows if r[0] in old and abs(old[r[0]][4] - r[4]) / max(1e-9, abs(r[4])) > 0.005)
-    if bad:
+    last = old_rows[-1][0] if old_rows else ""
+    both = [r for r in new_rows if r[0] in old and r[0] != last]
+    bad = sum(1 for r in both if abs(old[r[0]][4] - r[4]) / max(1e-9, abs(r[4])) > 0.005)
+    if both and bad > len(both) * 0.2:
         return new_rows, True
+    # 새로 받은 날은 그날 전체를 새 데이터로 바꿈: Yahoo가 봉 시작 시각을 바꾸면(TNX 08:00 → 08:20) 옛 봉과 섞여 같은 구간이 두 번 그려짐
+    days = {r[0][:10] for r in new_rows[1:]}
+    first = new_rows[0][0]
+    old = {k: r for k, r in old.items() if k[:10] not in days or k < first}
     old.update({r[0]: r for r in new_rows})
     return [old[k] for k in sorted(old)][-MAX_M30:], False
 
@@ -103,16 +129,22 @@ for sym in targets:
         d = history(sym, start=DAILY_START, interval="1d") if DAILY_START else history(sym, period=DAILY_PERIOD, interval="1d")
         if d is None:
             raise ValueError("데이터가 비어 있습니다 (종목 코드 확인)")
-        rows = to_rows(d, "%Y-%m-%d")
+        # 암호화폐 일봉은 UTC 하루 기준이라, 뉴욕 시간으로 바꾸면 날짜가 하루 앞당겨짐 → UTC 날짜 그대로 씀
+        crypto = is_crypto(sym)
+        rows = to_rows(d, "%Y-%m-%d", "UTC" if crypto else "America/New_York")
         # 장중(정규장 마감 16:00 + 20분 전)에 실행되면 오늘 일봉은 미완성이므로 저장하지 않음 (앱은 실시간 시세로 오늘 캔들을 그림)
         ny = dt.datetime.now(NY)
-        if rows and rows[-1][0] == ny.strftime("%Y-%m-%d") and (ny.hour * 60 + ny.minute) < 16 * 60 + 20:
+        if not crypto and rows and rows[-1][0] == ny.strftime("%Y-%m-%d") and (ny.hour * 60 + ny.minute) < 16 * 60 + 20:
             rows = rows[:-1]
         if not rows:
             raise ValueError("읽을 수 있는 가격 행이 없습니다")
-        write(DATA / "daily" / f"{sym}.json", {"symbol": sym, "interval": "1d", "rows": rows})
+        dp = DATA / "daily" / f"{sym}.json"
+        rows, kept = keep_missing(json.loads(dp.read_text(encoding="utf-8")).get("rows", []) if dp.exists() else [], rows)
+        if kept:
+            print(f"{sym}: Yahoo가 빼고 보낸 날을 기존 값으로 유지 {', '.join(kept)}")
+        write(dp, {"symbol": sym, "interval": "1d", "rows": rows})
         entry["d"] = rows[-1][0]
-        entry["dv"] = f"{rows[-1][0]}|{rows[-1][4]}|{rows[-1][5]}"  # 앱이 값이 바뀐 것을 알아보는 표시
+        entry["dv"] = f"{rows[-1][0]}|{rows[-1][4]}|{rows[-1][5]}|{len(rows)}"  # 앱이 값이 바뀐 것을 알아보는 표시
         ok += 1
         print(f"{sym}: 일봉 {len(rows)}개 ~ {rows[-1][0]}")
     except Exception as e:
@@ -130,6 +162,7 @@ for sym in targets:
                 if rows:
                     write(p, {"symbol": sym, "interval": 30, "rows": rows})
                     entry["m"] = rows[-1][0]
+                    entry["mv"] = f"{rows[-1][0]}|{rows[-1][4]}|{len(rows)}"
                     print(f"{sym}: 30분봉 {len(rows)}개 ~ {rows[-1][0]}" + (" (가격 기준 변경으로 교체)" if replaced else ""))
         except Exception as e:
             meta["errors"][sym] = (meta["errors"].get(sym, "") + f" 30분봉: {e}")[:300]
@@ -148,7 +181,7 @@ if symbols and (ok > 0 or not targets):
                 p.unlink()
                 print(f"{p.stem}: 목록에서 빠져 {sub} 파일을 지웠습니다")
 
-dates = [v["d"] for v in meta["symbols"].values() if v.get("d")]
+dates = [v["d"] for k, v in meta["symbols"].items() if v.get("d") and not is_crypto(k)]
 meta["market_date"] = max(dates) if dates else old_meta.get("market_date")
 meta["updated"] = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 write(meta_path, meta)
