@@ -17,8 +17,8 @@
     "GOOGL",
     "META",
     "AMZN",
-    "BE",
     "SPCX",
+    "BE",
     "AVGO",
     "VST",
     "VRT",
@@ -139,6 +139,6 @@
  "palette": {},
  "myColors": [],
  "symMarks": {},
- "savedAt": "2026-12-24T17:51:09.237Z",
+ "savedAt": "2026-12-24T17:51:13.237Z",
  "from": "PC"
 }
