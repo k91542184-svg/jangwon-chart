@@ -21,6 +21,7 @@
   "COHR",
   "AMD",
   "VRT",
+  "VST",
   "SNOW",
   "SEI",
   "DELL",
@@ -29,7 +30,6 @@
   "TSM",
   "MU",
   "STX",
-  "VST",
   "ASX",
   "CRWD",
   "NET",
@@ -87,6 +87,6 @@
   "box": true,
   "sig": true
  },
- "savedAt": "2026-12-24T17:44:41.880Z",
+ "savedAt": "2026-12-24T17:44:48.777Z",
  "from": "PC"
 }
