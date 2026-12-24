@@ -16,6 +16,7 @@
   "AMZN",
   "SPCX",
   "BE",
+  "AVGO",
   "COHR",
   "AMD",
   "MRVL",
@@ -24,7 +25,6 @@
   "SEI",
   "DELL",
   "PLTR",
-  "AVGO",
   "WDC",
   "TSM",
   "MU",
@@ -86,6 +86,6 @@
   "box": true,
   "sig": true
  },
- "savedAt": "2026-12-24T17:44:16.979Z",
+ "savedAt": "2026-12-24T17:44:25.242Z",
  "from": "PC"
 }
