@@ -17,9 +17,9 @@
   "SPCX",
   "BE",
   "AVGO",
+  "MRVL",
   "COHR",
   "AMD",
-  "MRVL",
   "VRT",
   "SNOW",
   "SEI",
@@ -86,6 +86,6 @@
   "box": true,
   "sig": true
  },
- "savedAt": "2026-12-24T17:44:25.242Z",
+ "savedAt": "2026-12-24T17:44:32.583Z",
  "from": "PC"
 }
