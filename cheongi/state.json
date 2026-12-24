@@ -19,9 +19,9 @@
   "AVGO",
   "MRVL",
   "VST",
+  "VRT",
   "COHR",
   "AMD",
-  "VRT",
   "SNOW",
   "SEI",
   "DELL",
@@ -87,6 +87,6 @@
   "box": true,
   "sig": true
  },
- "savedAt": "2026-12-24T17:44:51.245Z",
+ "savedAt": "2026-12-24T17:44:59.453Z",
  "from": "PC"
 }
