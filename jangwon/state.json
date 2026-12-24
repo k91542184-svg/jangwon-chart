@@ -19,6 +19,7 @@
     "AMZN",
     "SPCX",
     "AVGO",
+    "VST",
     "MRVL",
     "BE",
     "DELL",
@@ -26,7 +27,6 @@
     "COHR",
     "SNOW",
     "MU",
-    "VST",
     "SEI",
     "PLTR",
     "EQT",
@@ -139,6 +139,6 @@
  "palette": {},
  "myColors": [],
  "symMarks": {},
- "savedAt": "2026-12-24T17:49:14.251Z",
+ "savedAt": "2026-12-24T17:49:20.237Z",
  "from": "PC"
 }
