@@ -26,10 +26,10 @@
     "COHR",
     "DELL",
     "SEI",
+    "PLTR",
     "MRVL",
     "BE",
     "MU",
-    "PLTR",
     "EQT",
     "SNDK",
     "ASX",
@@ -139,6 +139,6 @@
  "palette": {},
  "myColors": [],
  "symMarks": {},
- "savedAt": "2026-12-24T17:50:51.239Z",
+ "savedAt": "2026-12-24T17:50:58.248Z",
  "from": "PC"
 }
