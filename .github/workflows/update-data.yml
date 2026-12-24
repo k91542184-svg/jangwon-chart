@@ -24,6 +24,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main             # 앞 실행이 저장한 최신 파일부터 시작 (옛 파일로 시작하면 저장할 때 충돌)
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -33,18 +35,16 @@ jobs:
         env:
           # config.json을 고쳐서 실행된 경우: 새 종목만 바로 받음 (1~2분). 예약·수동 실행은 전체 갱신.
           ONLY_NEW: ${{ github.event_name == 'push' && '1' || '' }}
-      - name: 실적 발표일 받기 (실패해도 가격 데이터 저장은 계속)
-        run: python scripts/update_earnings.py
-        continue-on-error: true
-      - name: Save data to repository
+      # 가격을 먼저 저장: 실적일 수집이 느려도 차트 데이터는 바로 반영됨
+      - name: Save prices to repository
         run: |
-          git config user.name "chart-data-bot"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data
-          if git diff --cached --quiet; then
-            echo "새 데이터 없음"
-          else
-            git commit -m "data: $(date -u +%Y-%m-%d)"
-            git pull --rebase
-            git push
-          fi
+          bash scripts/save_data.sh "data: $(date -u +%Y-%m-%d)"
+      - name: 실적 발표일 받기 (실패해도 계속)
+        run: python scripts/update_earnings.py
+        timeout-minutes: 10
+        continue-on-error: true
+        env:
+          ONLY_NEW: ${{ github.event_name == 'push' && '1' || '' }}
+      - name: Save earnings to repository
+        run: |
+          bash scripts/save_data.sh "data: 실적 발표일 $(date -u +%Y-%m-%d)"

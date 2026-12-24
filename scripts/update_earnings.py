@@ -7,7 +7,7 @@ data/earnings.json 에 종목별로 저장합니다.
 출처: Nasdaq (천기누설 차트와 같은 출처). Nasdaq이 막히면 Yahoo(yfinance)로 보충합니다.
 가져오지 못한 종목은 지난번에 받은 값을 그대로 둡니다. 지수·ETF처럼 실적이 없는 종목은 건너뜁니다.
 """
-import json, re, sys, time, datetime as dt, urllib.request
+import json, os, re, sys, time, datetime as dt, urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -30,7 +30,7 @@ MON = {m: i + 1 for i, m in enumerate(["Jan", "Feb", "Mar", "Apr", "May", "Jun",
 
 def get_json(url):
     req = urllib.request.Request(url, headers=HDR)
-    with urllib.request.urlopen(req, timeout=20) as r:
+    with urllib.request.urlopen(req, timeout=8) as r:
         return json.loads(r.read().decode("utf-8"))
 
 
@@ -80,15 +80,26 @@ def yahoo(sym):
 
 out = {"updated": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "symbols": {}}
 ok = 0
+# 새 종목만 바로 받을 때(ONLY_NEW=1)는 아직 실적 정보가 없는 종목만 확인하고 나머지는 그대로 둠
+ONLY_NEW = os.environ.get("ONLY_NEW", "") == "1"
+checked = set(old.get("checked", [])) or set(old_syms)
+nq_fail = 0  # Nasdaq 연속 실패 수: 3번 이어지면 이번 실행에서는 막힌 것으로 보고 Yahoo만 씀 (종목마다 기다려 27분씩 걸리던 문제)
 for sym in symbols:
     if sym in SKIP:
         continue
+    if ONLY_NEW and sym in checked:
+        if sym in old_syms:
+            out["symbols"][sym] = old_syms[sym]
+        continue
     past, nxt, when, src = [], None, None, None
-    try:
-        past, nxt, when = nasdaq(sym)
-        src = "nasdaq"
-    except Exception as e:
-        print(f"{sym}: Nasdaq 실패 {e}", file=sys.stderr)
+    if nq_fail < 3:
+        try:
+            past, nxt, when = nasdaq(sym)
+            src = "nasdaq"
+            nq_fail = 0
+        except Exception as e:
+            nq_fail += 1
+            print(f"{sym}: Nasdaq 실패 {e}" + (" — 이번에는 Yahoo만 사용" if nq_fail == 3 else ""), file=sys.stderr)
     if not past and not nxt:
         try:
             past, nxt, when = yahoo(sym)
@@ -112,6 +123,7 @@ for sym in symbols:
         print(f"{sym}: 실적 정보 없음 (ETF 등)")
     time.sleep(0.5)
 
+out["checked"] = [s for s in symbols if s not in SKIP]
 OUT.parent.mkdir(parents=True, exist_ok=True)
 OUT.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 print(f"완료: {ok}개 종목 실적 발표일 저장")
