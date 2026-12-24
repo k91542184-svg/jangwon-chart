@@ -25,10 +25,10 @@
     "SNOW",
     "COHR",
     "DELL",
+    "SEI",
     "MRVL",
     "BE",
     "MU",
-    "SEI",
     "PLTR",
     "EQT",
     "SNDK",
@@ -139,6 +139,6 @@
  "palette": {},
  "myColors": [],
  "symMarks": {},
- "savedAt": "2026-12-24T17:50:43.249Z",
+ "savedAt": "2026-12-24T17:50:51.239Z",
  "from": "PC"
 }
