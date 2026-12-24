@@ -44,11 +44,11 @@
     "CRDO",
     "CEG",
     "AVGO",
+    "AMZN",
+    "VST",
     "SKHY",
     "GEV",
     "GLW",
-    "AMZN",
-    "VST",
     "LITE",
     "NVT",
     "TER",
@@ -139,6 +139,6 @@
  "palette": {},
  "myColors": [],
  "symMarks": {},
- "savedAt": "2026-12-24T17:47:49.237Z",
+ "savedAt": "2026-12-24T17:47:53.237Z",
  "from": "PC"
 }
