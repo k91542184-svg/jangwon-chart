@@ -24,6 +24,8 @@
     "COHR",
     "SNOW",
     "MU",
+    "AMZN",
+    "VST",
     "AVGO",
     "SEI",
     "PLTR",
@@ -37,8 +39,6 @@
     "CRWD",
     "ORCL",
     "COST",
-    "VST",
-    "AMZN",
     "XBI",
     "JPM",
     "GS",
@@ -139,6 +139,6 @@
  "palette": {},
  "myColors": [],
  "symMarks": {},
- "savedAt": "2026-12-24T17:48:28.246Z",
+ "savedAt": "2026-12-24T17:48:32.242Z",
  "from": "PC"
 }
