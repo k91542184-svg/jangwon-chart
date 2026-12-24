@@ -37,6 +37,7 @@
     "ORCL",
     "COST",
     "AVGO",
+    "VST",
     "AMZN",
     "XBI",
     "JPM",
@@ -45,7 +46,6 @@
     "WDC",
     "CRDO",
     "CEG",
-    "VST",
     "SKHY",
     "GEV",
     "GLW",
@@ -139,6 +139,6 @@
  "palette": {},
  "myColors": [],
  "symMarks": {},
- "savedAt": "2026-12-24T17:48:03.236Z",
+ "savedAt": "2026-12-24T17:48:07.244Z",
  "from": "PC"
 }
