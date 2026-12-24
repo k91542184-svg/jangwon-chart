@@ -18,11 +18,11 @@
     "META",
     "AMZN",
     "SPCX",
+    "MRVL",
     "AVGO",
     "BE",
     "DELL",
     "AMD",
-    "MRVL",
     "COHR",
     "SNOW",
     "MU",
@@ -139,6 +139,6 @@
  "palette": {},
  "myColors": [],
  "symMarks": {},
- "savedAt": "2026-12-24T17:49:03.237Z",
+ "savedAt": "2026-12-24T17:49:09.238Z",
  "from": "PC"
 }
