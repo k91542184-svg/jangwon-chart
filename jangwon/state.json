@@ -29,6 +29,7 @@
     "MU",
     "SEI",
     "PLTR",
+    "VRT",
     "EQT",
     "SNDK",
     "ASX",
@@ -42,7 +43,6 @@
     "XBI",
     "JPM",
     "GS",
-    "VRT",
     "WDC",
     "CRDO",
     "CEG",
@@ -139,6 +139,6 @@
  "palette": {},
  "myColors": [],
  "symMarks": {},
- "savedAt": "2026-12-24T17:49:20.237Z",
+ "savedAt": "2026-12-24T17:49:34.239Z",
  "from": "PC"
 }
