@@ -29,6 +29,7 @@
   "TSM",
   "MU",
   "STX",
+  "VST",
   "ASX",
   "CRWD",
   "NET",
@@ -40,8 +41,7 @@
   "SMH",
   "ALAB",
   "SNDK",
-  "BUG",
-  "VST"
+  "BUG"
  ],
  "settings": {
   "darvasK": 3,
@@ -87,6 +87,6 @@
   "box": true,
   "sig": true
  },
- "savedAt": "2026-12-24T17:44:39.513Z",
+ "savedAt": "2026-12-24T17:44:41.880Z",
  "from": "PC"
 }
