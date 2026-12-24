@@ -14,9 +14,9 @@
     "SPY",
     "QQQ",
     "LLY",
+    "GOOGL",
     "META",
     "AMZN",
-    "GOOGL",
     "SPCX",
     "BE",
     "DELL",
@@ -139,6 +139,6 @@
  "palette": {},
  "myColors": [],
  "symMarks": {},
- "savedAt": "2026-12-24T17:48:36.240Z",
+ "savedAt": "2026-12-24T17:48:44.237Z",
  "from": "PC"
 }
