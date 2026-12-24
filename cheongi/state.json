@@ -14,7 +14,6 @@
   "META",
   "SPCX",
   "GOOGL",
-  "TSM",
   "COHR",
   "MU",
   "BE",
@@ -27,6 +26,7 @@
   "PLTR",
   "AVGO",
   "WDC",
+  "TSM",
   "STX",
   "ASX",
   "CRWD",
@@ -85,6 +85,6 @@
   "box": true,
   "sig": true
  },
- "savedAt": "2026-12-24T01:03:17.970Z",
- "from": "휴대폰"
+ "savedAt": "2026-12-24T17:42:42.521Z",
+ "from": "PC"
 }
