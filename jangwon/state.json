@@ -23,10 +23,10 @@
     "VRT",
     "AMD",
     "COHR",
+    "DELL",
     "SNOW",
     "MRVL",
     "BE",
-    "DELL",
     "MU",
     "SEI",
     "PLTR",
@@ -139,6 +139,6 @@
  "palette": {},
  "myColors": [],
  "symMarks": {},
- "savedAt": "2026-12-24T17:50:33.239Z",
+ "savedAt": "2026-12-24T17:50:40.237Z",
  "from": "PC"
 }
