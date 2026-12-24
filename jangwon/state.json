@@ -18,6 +18,7 @@
     "META",
     "AMZN",
     "SPCX",
+    "AVGO",
     "BE",
     "DELL",
     "AMD",
@@ -26,7 +27,6 @@
     "SNOW",
     "MU",
     "VST",
-    "AVGO",
     "SEI",
     "PLTR",
     "EQT",
@@ -139,6 +139,6 @@
  "palette": {},
  "myColors": [],
  "symMarks": {},
- "savedAt": "2026-12-24T17:48:44.237Z",
+ "savedAt": "2026-12-24T17:49:03.237Z",
  "from": "PC"
 }
