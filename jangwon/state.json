@@ -22,9 +22,9 @@
     "VST",
     "VRT",
     "AMD",
+    "SNOW",
     "COHR",
     "DELL",
-    "SNOW",
     "MRVL",
     "BE",
     "MU",
@@ -139,6 +139,6 @@
  "palette": {},
  "myColors": [],
  "symMarks": {},
- "savedAt": "2026-12-24T17:50:40.237Z",
+ "savedAt": "2026-12-24T17:50:43.249Z",
  "from": "PC"
 }
