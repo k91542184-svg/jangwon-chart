@@ -14,7 +14,6 @@
     "SPY",
     "QQQ",
     "LLY",
-    "TSM",
     "META",
     "SPCX",
     "BE",
@@ -25,6 +24,7 @@
     "COHR",
     "SNOW",
     "MU",
+    "TSM",
     "SEI",
     "PLTR",
     "EQT",
@@ -138,6 +138,6 @@
  "palette": {},
  "myColors": [],
  "symMarks": {},
- "savedAt": "2026-12-20T13:57:02.920Z",
+ "savedAt": "2026-12-24T17:47:06.236Z",
  "from": "PC"
 }
