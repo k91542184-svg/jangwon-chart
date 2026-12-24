@@ -40,7 +40,8 @@
   "SMH",
   "ALAB",
   "SNDK",
-  "BUG"
+  "BUG",
+  "VST"
  ],
  "settings": {
   "darvasK": 3,
@@ -86,6 +87,6 @@
   "box": true,
   "sig": true
  },
- "savedAt": "2026-12-24T17:44:32.583Z",
+ "savedAt": "2026-12-24T17:44:38.992Z",
  "from": "PC"
 }
