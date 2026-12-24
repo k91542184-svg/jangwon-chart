@@ -969,7 +969,9 @@ function seriesFor(T, tf){
       else if (L.bars.length){
         /* 서버가 받을 때 진행 중이던 마지막 30분봉은 덜 채워져 있으므로, 분봉이 그 시작부터 있으면 그 봉부터 다시 만듦 */
         const lastB = base[base.length - 1], redo = L.bars[0].t <= lastB.t, from = redo ? lastB.t : lastB.t + 30 * 60000;
-        const add = aggIntra(L.bars.filter(b => b.t >= from), 30, new Date(lastB.t).getMinutes() % 30).map(b => ({...b, live:true}));
+        const add = aggIntra(L.bars.filter(b => b.t >= from), 30, new Date(lastB.t).getMinutes() % 30)
+          /* CNBC의 시간외 거래량은 하루 전체보다 큰 값이 오기도 해 믿을 수 없어, 서버(Yahoo) 봉과 같이 0으로 둠 */
+          .map(b => ({...b, v:sessOf(b.t) === 'reg' || isCrypto(T.sym) ? b.v : 0, live:true}));
         if (add.length){
           if (redo && add[0].t === lastB.t){ const a0 = add[0]; add[0] = {...a0, o:lastB.o, h:Math.max(a0.h, lastB.h), l:Math.min(a0.l, lastB.l), v:Math.max(a0.v, lastB.v)}; base = base.slice(0, -1); }
           base = base.concat(add);
