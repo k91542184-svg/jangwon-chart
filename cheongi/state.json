@@ -26,6 +26,7 @@
   "SEI",
   "PLTR",
   "WDC",
+  "BUG",
   "TSM",
   "MU",
   "STX",
@@ -40,8 +41,7 @@
   "LAES",
   "SMH",
   "ALAB",
-  "SNDK",
-  "BUG"
+  "SNDK"
  ],
  "settings": {
   "darvasK": 3,
@@ -87,6 +87,6 @@
   "box": true,
   "sig": true
  },
- "savedAt": "2026-12-30T22:47:57.488Z",
+ "savedAt": "2026-12-30T22:48:06.459Z",
  "from": "PC"
 }
