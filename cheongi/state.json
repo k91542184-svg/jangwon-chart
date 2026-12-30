@@ -20,7 +20,6 @@
   "MRVL",
   "VST",
   "VRT",
-  "AMD",
   "COHR",
   "SNOW",
   "DELL",
@@ -32,6 +31,7 @@
   "STX",
   "ASX",
   "CRWD",
+  "AMD",
   "NET",
   "PANW",
   "DRI",
@@ -87,6 +87,6 @@
   "box": true,
   "sig": true
  },
- "savedAt": "2026-12-24T17:45:14.953Z",
+ "savedAt": "2026-12-30T22:47:45.739Z",
  "from": "PC"
 }
