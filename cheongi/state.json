@@ -85,9 +85,9 @@
   "vol": true,
   "stoch": true,
   "ma": true,
-  "box": true,
+  "box": false,
   "sig": true
  },
- "savedAt": "2026-12-31T08:13:28.980Z",
+ "savedAt": "2026-12-31T08:14:15.074Z",
  "from": "PC"
 }
