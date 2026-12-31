@@ -70,7 +70,7 @@
   "basis": "close",
   "maxBoxPct": 30,
   "stageFilter": "mark",
-  "method": "classic",
+  "method": "fusion",
   "fusionVar": "3",
   "novaTrim": "3",
   "nEma1": 8,
@@ -88,6 +88,6 @@
   "box": true,
   "sig": true
  },
- "savedAt": "2026-12-31T08:13:02.457Z",
+ "savedAt": "2026-12-31T08:13:12.164Z",
  "from": "PC"
 }
