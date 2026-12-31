@@ -70,13 +70,14 @@
   "basis": "close",
   "maxBoxPct": 30,
   "stageFilter": "mark",
-  "method": "fusion",
+  "method": "nova",
   "fusionVar": "3",
   "novaTrim": "3",
   "nEma1": 8,
   "nEma2": 13,
   "nEma3": 21,
   "nEmaBase": 55,
+  "gaugeBasis": "ha",
   "sigRange": "all"
  },
  "show": {
@@ -87,6 +88,6 @@
   "box": true,
   "sig": true
  },
- "savedAt": "2026-12-30T22:48:11.194Z",
+ "savedAt": "2026-12-31T08:12:51.682Z",
  "from": "PC"
 }
