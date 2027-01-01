@@ -74,7 +74,18 @@
         "ETH-USD",
         "KRE",
         "BUG",
-        "AMZN"
+        "AMZN",
+        "CRML",
+        "MRNA",
+        "VLO",
+        "DRI",
+        "DDOG",
+        "CCL",
+        "JBL",
+        "WOLF",
+        "TSLA",
+        "CGNX",
+        "SYM"
       ]
     },
     {
@@ -129,6 +140,85 @@
         "LSCC",
         "NET",
         "IBM"
+      ]
+    },
+    {
+      "name": "27년 관심종목",
+      "symbols": [
+        "RBRK",
+        "MSFT",
+        "AVGU",
+        "AMZZ",
+        "CRL",
+        "ISRG",
+        "TMO",
+        "A",
+        "TWST",
+        "HUMN",
+        "APP",
+        "U",
+        "RBLX",
+        "DIS",
+        "TTWO",
+        "IQV",
+        "UBER",
+        "CVX",
+        "AMGN"
+      ]
+    },
+    {
+      "name": "27년 관심주",
+      "symbols": [
+        "WAT",
+        "DHR",
+        "VRTX"
+      ]
+    },
+    {
+      "name": "26.09 노바관심주",
+      "symbols": [
+        "CDNS",
+        "MSTR",
+        "HOOD",
+        "COIN",
+        "FFIV",
+        "NTAP",
+        "GNRC",
+        "INTC",
+        "XE",
+        "ILMN",
+        "OKTA",
+        "TRMD",
+        "CASY",
+        "INCY",
+        "GXO"
+      ]
+    },
+    {
+      "name": "26년 미주식모든것 10월 모멤텀",
+      "symbols": [
+        "BKNG",
+        "DASH",
+        "AXTI",
+        "SILC",
+        "VSH",
+        "SVCO",
+        "FEIM",
+        "XMTR",
+        "QMCO",
+        "XRX",
+        "UCTT",
+        "COHU",
+        "ARM",
+        "SMTC",
+        "SITM"
+      ]
+    },
+    {
+      "name": "천기누설 추가",
+      "symbols": [
+        "STX",
+        "LAES"
       ]
     }
   ]

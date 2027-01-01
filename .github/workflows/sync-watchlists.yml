@@ -1,0 +1,45 @@
+name: 천기누설·장원 차트 관심종목 연동
+
+on:
+  push:
+    branches: [main]
+    paths: ["cheongi/state.json", "jangwon/state.json"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: sync-watchlists
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: 두 목록 맞추기
+        id: sync
+        run: |
+          git config user.name "watchlist-sync-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # 그 사이 앱이 저장했으면 최신 목록으로 다시 계산
+          for i in 1 2 3 4; do
+            git fetch -q origin main && git reset -q --hard origin/main
+            python scripts/sync_watchlists.py
+            git add cheongi/state.json jangwon/state.json sync/last.json config.json
+            git diff --staged --quiet && exit 0
+            git commit -q -m "관심종목 연동: 천기누설 ↔ 장원 차트"
+            git push -q origin HEAD:main && exit 0
+            sleep 3
+          done
+          exit 1
+      - name: 새 종목 시세 받기
+        if: steps.sync.outputs.new == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run update-data.yml --repo "$GITHUB_REPOSITORY" --ref main

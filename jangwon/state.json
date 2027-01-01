@@ -69,7 +69,19 @@
     "ALAB",
     "BTC-USD",
     "ETH-USD",
-    "BUG"
+    "BUG",
+    "CRML",
+    "MRNA",
+    "VLO",
+    "DRI",
+    "DDOG",
+    "CCL",
+    "JBL",
+    "WOLF",
+    "NET",
+    "TSLA",
+    "CGNX",
+    "SYM"
    ]
   },
   {
@@ -95,7 +107,8 @@
     "WDC",
     "META",
     "AMZN",
-    "BMNR"
+    "BMNR",
+    "ALAB"
    ]
   },
   {
@@ -118,6 +131,125 @@
    ]
   },
   {
+   "name": "27년 관심종목",
+   "syms": [
+    "RBRK",
+    "COHR",
+    "CRWD",
+    "AVGO",
+    "AMZN",
+    "MSFT",
+    "GOOGL",
+    "AVGU",
+    "AMZZ",
+    "XBI",
+    "XLV",
+    "CRL",
+    "ISRG",
+    "TMO",
+    "A",
+    "TWST",
+    "HUMN",
+    "XLC",
+    "APP",
+    "U",
+    "RBLX",
+    "DIS",
+    "TTWO",
+    "PANW",
+    "NET",
+    "IQV",
+    "UBER",
+    "CVX",
+    "AMGN"
+   ]
+  },
+  {
+   "name": "27년 관심주",
+   "syms": [
+    "TWST",
+    "CRL",
+    "WAT",
+    "A",
+    "DHR",
+    "TMO",
+    "AMZN",
+    "ISRG",
+    "MRNA",
+    "VRTX",
+    "SYM"
+   ]
+  },
+  {
+   "name": "26.09 노바관심주",
+   "syms": [
+    "SEI",
+    "BE",
+    "LNG",
+    "EQT",
+    "CLS",
+    "CDNS",
+    "LITE",
+    "SNDK",
+    "MSTR",
+    "HOOD",
+    "COIN",
+    "FFIV",
+    "NTAP",
+    "GNRC",
+    "INTC",
+    "XE",
+    "ILMN",
+    "OKTA",
+    "TRMD",
+    "CASY",
+    "INCY",
+    "GXO"
+   ]
+  },
+  {
+   "name": "26년 미주식모든것 10월 모멤텀",
+   "syms": [
+    "AVGO",
+    "ORCL",
+    "BKNG",
+    "APP",
+    "VRT",
+    "DASH",
+    "NOW",
+    "PLTR",
+    "AXTI",
+    "SILC",
+    "VSH",
+    "SVCO",
+    "FEIM",
+    "AAOI",
+    "XMTR",
+    "QMCO",
+    "XRX",
+    "UCTT",
+    "COHU",
+    "WDC",
+    "NVDA",
+    "AMD",
+    "TSM",
+    "MU",
+    "SNDK",
+    "INTC",
+    "ARM",
+    "DELL",
+    "BE",
+    "SMTC",
+    "ALAB",
+    "CRDO",
+    "SITM",
+    "ASX",
+    "TER",
+    "LITE",
+    "MRVL"
+   ]
+  },
+  {
    "name": "연습용 (가상 데이터)",
    "syms": [
     "DEMO-UP",
@@ -133,12 +265,19 @@
     "PANW",
     "IBM"
    ]
+  },
+  {
+   "name": "천기누설 추가",
+   "syms": [
+    "STX",
+    "LAES"
+   ]
   }
  ],
  "symColors": {},
  "palette": {},
  "myColors": [],
  "symMarks": {},
- "savedAt": "2026-12-24T17:51:38.238Z",
- "from": "PC"
+ "savedAt": "2027-01-01T09:00:48.138Z",
+ "from": "천기누설"
 }
