@@ -270,8 +270,7 @@
    "name": "천기누설 추가",
    "syms": [
     "STX",
-    "LAES",
-    "KO"
+    "LAES"
    ]
   }
  ],
@@ -279,6 +278,6 @@
  "palette": {},
  "myColors": [],
  "symMarks": {},
- "savedAt": "2027-01-01T09:02:52.455Z",
- "from": "천기누설"
+ "savedAt": "2027-01-01T09:03:42.183Z",
+ "from": "PC 브라우저"
 }
