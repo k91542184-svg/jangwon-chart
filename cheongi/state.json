@@ -41,7 +41,37 @@
   "LAES",
   "SMH",
   "ALAB",
-  "SNDK"
+  "SNDK",
+  "RBRK",
+  "MSFT",
+  "AVGU",
+  "AMZZ",
+  "XBI",
+  "XLV",
+  "CRL",
+  "ISRG",
+  "TMO",
+  "A",
+  "TWST",
+  "HUMN",
+  "XLC",
+  "APP",
+  "U",
+  "RBLX",
+  "DIS",
+  "TTWO",
+  "IQV",
+  "UBER",
+  "CVX",
+  "AMGN",
+  "ANT",
+  "LITE",
+  "CRDO",
+  "GEV",
+  "ETH-USD",
+  "CRML",
+  "MRNA",
+  "VLO"
  ],
  "settings": {
   "darvasK": 3,
@@ -88,6 +118,6 @@
   "box": true,
   "sig": true
  },
- "savedAt": "2026-12-31T08:15:53.544Z",
- "from": "PC"
+ "savedAt": "2027-01-01T08:49:15.565Z",
+ "from": "휴대폰"
 }
