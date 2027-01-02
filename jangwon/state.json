@@ -67,6 +67,7 @@
     "NOW",
     "LNG",
     "ALAB",
+    "WTI-OIL",
     "BTC-USD",
     "ETH-USD",
     "BUG",
@@ -76,7 +77,6 @@
     "DRI",
     "DDOG",
     "CCL",
-    "WTI-OIL",
     "COPPER",
     "JBL",
     "WOLF",
@@ -280,6 +280,6 @@
  "palette": {},
  "myColors": [],
  "symMarks": {},
- "savedAt": "2027-01-02T14:01:31.001Z",
+ "savedAt": "2027-01-02T14:01:33.713Z",
  "from": "천기누설 PC"
 }
