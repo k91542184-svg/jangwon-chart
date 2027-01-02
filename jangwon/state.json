@@ -41,6 +41,7 @@
     "ORCL",
     "COST",
     "XBI",
+    "WTI-OIL",
     "JPM",
     "GS",
     "WDC",
@@ -48,7 +49,6 @@
     "CEG",
     "SKHY",
     "GEV",
-    "WTI-OIL",
     "COPPER",
     "GLW",
     "LITE",
@@ -280,6 +280,6 @@
  "palette": {},
  "myColors": [],
  "symMarks": {},
- "savedAt": "2027-01-02T14:01:48.402Z",
+ "savedAt": "2027-01-02T14:01:53.032Z",
  "from": "천기누설 PC"
 }
