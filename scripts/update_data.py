@@ -74,12 +74,21 @@ def history(sym, **kw):
     last = None
     for attempt in range(3):
         try:
-            df = yf.Ticker(YAHOO.get(sym, sym)).history(auto_adjust=False, actions=False, **kw)
+            df = yf.Ticker(YAHOO.get(sym, sym)).history(auto_adjust=False, actions=kw.get("interval") == "1d", **kw)
             return None if df is None or df.empty else df
         except Exception as e:  # 일시적인 차단·네트워크 오류는 잠시 쉬었다 다시
             last = e
             time.sleep(5 * (attempt + 1))
     raise last
+
+
+def dividends(df):
+    """최근 배당 [[배당락일, 주당 배당금], ...]. rows는 배당 미반영 그대로 두고, 차트가 박스·신호를 계산할 때만 배당 조정에 씁니다."""
+    if "Dividends" not in df.columns:
+        return []
+    idx = df.index.tz_convert("America/New_York") if getattr(df.index, "tz", None) is not None else df.index
+    out = [[t.strftime("%Y-%m-%d"), round(float(x), 6)] for t, x in zip(idx, df["Dividends"]) if x is not None and not math.isnan(x) and x > 0]
+    return out[-60:]
 
 
 def is_crypto(sym):
@@ -142,9 +151,10 @@ for sym in targets:
         rows, kept = keep_missing(json.loads(dp.read_text(encoding="utf-8")).get("rows", []) if dp.exists() else [], rows)
         if kept:
             print(f"{sym}: Yahoo가 빼고 보낸 날을 기존 값으로 유지 {', '.join(kept)}")
-        write(dp, {"symbol": sym, "interval": "1d", "rows": rows})
+        div = dividends(d)
+        write(dp, {"symbol": sym, "interval": "1d", "div": div, "rows": rows})
         entry["d"] = rows[-1][0]
-        entry["dv"] = f"{rows[-1][0]}|{rows[-1][4]}|{rows[-1][5]}|{len(rows)}"  # 앱이 값이 바뀐 것을 알아보는 표시
+        entry["dv"] = f"{rows[-1][0]}|{rows[-1][4]}|{rows[-1][5]}|{len(rows)}" + (f"|배당{len(div)}:{div[-1][0]}:{div[-1][1]}" if div else "")  # 앱이 값이 바뀐 것을 알아보는 표시
         ok += 1
         print(f"{sym}: 일봉 {len(rows)}개 ~ {rows[-1][0]}")
     except Exception as e:
