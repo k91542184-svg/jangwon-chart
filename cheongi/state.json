@@ -146,8 +146,7 @@
   "SMTC",
   "SITM",
   "LSCC",
-  "IBM",
-  "CLMAIN"
+  "IBM"
  ],
  "settings": {
   "darvasK": 3,
@@ -194,6 +193,6 @@
   "box": true,
   "sig": true
  },
- "savedAt": "2027-01-02T13:38:47.753Z",
+ "savedAt": "2027-01-02T13:39:03.750Z",
  "from": "장원 차트"
 }
