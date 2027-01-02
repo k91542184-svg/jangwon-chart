@@ -8,6 +8,7 @@
     "TNX",
     "KRE",
     "VIX",
+    "WTI-OIL",
     "DJI",
     "SPX",
     "IXIC",
@@ -15,7 +16,6 @@
     "QQQ",
     "LLY",
     "GOOGL",
-    "WTI-OIL",
     "COPPER",
     "META",
     "AMZN",
@@ -280,6 +280,6 @@
  "palette": {},
  "myColors": [],
  "symMarks": {},
- "savedAt": "2027-01-02T14:02:12.980Z",
+ "savedAt": "2027-01-02T14:02:19.284Z",
  "from": "천기누설 PC"
 }
