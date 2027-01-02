@@ -49,6 +49,7 @@
     "SKHY",
     "GEV",
     "WTI-OIL",
+    "COPPER",
     "GLW",
     "LITE",
     "NVT",
@@ -59,7 +60,6 @@
     "DRAM",
     "CIEN",
     "AMAT",
-    "COPPER",
     "AAOI",
     "TLN",
     "PWR",
@@ -280,6 +280,6 @@
  "palette": {},
  "myColors": [],
  "symMarks": {},
- "savedAt": "2027-01-02T14:01:46.138Z",
+ "savedAt": "2027-01-02T14:01:48.402Z",
  "from": "천기누설 PC"
 }
