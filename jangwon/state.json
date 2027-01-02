@@ -42,6 +42,7 @@
     "COST",
     "XBI",
     "WTI-OIL",
+    "COPPER",
     "JPM",
     "GS",
     "WDC",
@@ -49,7 +50,6 @@
     "CEG",
     "SKHY",
     "GEV",
-    "COPPER",
     "GLW",
     "LITE",
     "NVT",
@@ -280,6 +280,6 @@
  "palette": {},
  "myColors": [],
  "symMarks": {},
- "savedAt": "2027-01-02T14:01:53.032Z",
+ "savedAt": "2027-01-02T14:01:55.083Z",
  "from": "천기누설 PC"
 }
