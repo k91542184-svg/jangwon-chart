@@ -817,7 +817,7 @@ const decB = a => Array.isArray(a) ? a.map(x => ({t:x[0], o:x[1], h:x[2], l:x[3]
 const tickers = {};
 async function persist(T){
   if (T.demo) return true;
-  const ok = await DB.put(T.sym, {sym:T.sym, d:encB(T.daily), i:encB(T.intra), im:T.im || null, up:T.up, sd:T.srvD || null, sm:T.srvM || null});
+  const ok = await DB.put(T.sym, {sym:T.sym, d:encB(T.daily), i:encB(T.intra), im:T.im || null, up:T.up, sd:T.srvD || null, sm:T.srvM || null, dv:T.div || null});
   if (!ok) toast('이 브라우저에 가격 데이터를 저장하지 못했습니다. 지금 화면에서는 계속 쓸 수 있습니다.');
   return ok;
 }
@@ -1231,23 +1231,39 @@ function computeSub(id, bars, closes){
   }
   return null;
 }
-/* 천기누설 차트와 같은 박스(Darvas, 3일 확정) — 일봉에서 지금 유효한 박스 1개. 실시간 임시 캔들은 빼고 계산 */
-function darvasBox(bars, K){
-  const b = bars.filter(x => !x.live);
+/* 배당 조정 (천기누설 차트와 같은 계산): 배당락일 전 봉의 시·고·저·종가에 (1 − 배당금 ÷ 배당락 전날 종가)를 곱함. div = [[배당락일 시각, 주당 배당금], ...]
+   박스 계산에만 쓰고, 화면의 캔들·이평선은 실제 거래 가격 그대로입니다 */
+function divAdjust(bars, div){
+  if (!bars || !bars.length || !div || !div.length) return bars;
+  const dv = div.filter(x => x[1] > 0 && x[0] > bars[0].t && x[0] <= bars[bars.length - 1].t).sort((a, b) => a[0] - b[0]);
+  if (!dv.length) return bars;
+  const out = new Array(bars.length); let f = 1, k = dv.length - 1;
+  for (let i = bars.length - 1; i >= 0; i--){
+    const b = bars[i];
+    while (k >= 0 && b.t < dv[k][0]){ if (dv[k][1] < b.c) f *= 1 - dv[k][1] / b.c; k--; }
+    out[i] = f === 1 ? b : {...b, o:b.o * f, h:b.h * f, l:b.l * f, c:b.c * f};
+  }
+  return out;
+}
+/* 아직 끝나지 않은 봉인지: 장중에 실시간 시세로 만든 오늘 캔들 (정규장이 끝나면 확정으로 봄, 암호화폐는 UTC 하루) */
+function barOpen(b, sym){
+  if (!b.live) return false;
+  if (isCrypto(sym)) return b.t >= utcToday();
+  const {day, min} = nyNow(); return b.t > day || (b.t === day && min < closeMin(day));
+}
+/* 천기누설 차트와 같은 박스(Darvas, 3일 확정) — 일봉에서 지금 유효한 박스 1개. 진행 중인 오늘 캔들은 빼고 계산
+   [2027-01-02] 천기누설 v1.4.5 규칙과 맞춤: ① 고점이 K일 동안 안 깨지면 상단 확정 ② 하단은 상단 확정일부터 찾음 ③ 하단을 찾는 동안 가격이 상단을 넘어도 상단 유지 ④ 배당 조정 가격 */
+function darvasBox(bars, K, sym, div){
+  const b = divAdjust(bars.filter(x => !barOpen(x, sym)), div);
   let last = null, st = 'top', T = 0, ti = -1, B = 0, bi = -1;
   for (let i = 0; i < b.length; i++){
     const x = b[i];
     if (st === 'top'){
       if (ti < 0 || x.h > T){ T = x.h; ti = i; continue; }
-      if (i - ti >= K){
-        st = 'bot'; B = Infinity; bi = -1;
-        for (let j = ti + 1; j <= i; j++) if (b[j].l < B){ B = b[j].l; bi = j; }
-        if (i - bi >= K){ last = {top:T, bottom:B}; st = 'top'; ti = -1; }
-      }
+      if (i - ti >= K){ st = 'bot'; B = x.l; bi = i; }
     } else {
       if (x.l < B){ B = x.l; bi = i; }
-      if (i - bi >= K){ last = {top:T, bottom:B}; st = 'top'; ti = -1; continue; }
-      if (x.h > T){ st = 'top'; T = x.h; ti = i; }
+      if (i - bi >= K){ last = {top:T, bottom:B}; st = 'top'; ti = -1; }
     }
   }
   return last;
@@ -1365,7 +1381,7 @@ function rebuild(){
   const closes = bars.map(b => b.c);
   R.disp = S.type === 'ha' ? heikin(bars) : bars;
   R.closes = closes;
-  R.box = S.tf === 'D' ? darvasBox(bars, 3) : null;
+  R.box = S.tf === 'D' ? darvasBox(bars, 3, S.sym, T && T.div) : null;
   R.ma = S.ma.map(m => (S.maOn && m.on) ? (m.t === 'SMA' ? smaOf : emaOf)(closes, clamp(m.p | 0, 1, 1000)) : null);
   R.bb = S.bb.on ? bollinger(closes, clamp(S.bb.p | 0, 2, 500), +S.bb.k || 2) : null;
   R.vwap = S.vwap.on && isIntra() ? vwapOf(bars) : null;
@@ -2714,10 +2730,10 @@ function quoteOf(sym){
 const boxCache = {};
 function boxStateOf(sym){
   const T = tickers[sym], d = dailyOf(T); if (!d || d.length < 5) return null;
-  const last = d[d.length - 1], key = d.length + '|' + last.t + '|' + last.c;
+  const last = d[d.length - 1], key = [d.length, last.t, last.c, barOpen(last, sym), T.div ? T.div.length : 0].join('|');
   const bc = boxCache[sym];
   if (bc && bc.key === key) return bc.st;
-  const box = darvasBox(d, 3); let st = null;
+  const box = darvasBox(d, 3, sym, T.div); let st = null;
   if (box){ if (last.c > box.top) st = {k:'up', t:`박스 상단 돌파 — ${last.live ? '현재가' : '종가'} ${fp(last.c)} > 상단 ${fp(box.top)}`};
     else if (last.c < box.bottom) st = {k:'dn', t:`박스 하단 이탈 — ${last.live ? '현재가' : '종가'} ${fp(last.c)} < 하단 ${fp(box.bottom)}`}; }
   boxCache[sym] = {key, st}; return st;
@@ -3346,7 +3362,7 @@ async function migrateV1(){
 async function boot(){
   applyTheme(); readColors(); addDemos();
   const ok = await DB.open();
-  (await DB.all()).forEach(r => { if (r && r.sym) tickers[r.sym] = {sym:r.sym, daily:decB(r.d), intra:decB(r.i), im:r.im || null, up:r.up || 1, srvD:r.sd || null, srvM:r.sm || null}; });
+  (await DB.all()).forEach(r => { if (r && r.sym) tickers[r.sym] = {sym:r.sym, daily:decB(r.d), intra:decB(r.i), im:r.im || null, up:r.up || 1, srvD:r.sd || null, srvM:r.sm || null, div:r.dv || null}; });
   await migrateV1();
   if (!folders.find(f => f.id === S.folder)) S.folder = folders[0].id;
   if (!S.sym){ const f = curFolder(); S.sym = f.syms.find(s => tickers[s]) || 'DEMO-UP'; }
@@ -4146,7 +4162,7 @@ async function srvIngest(s, k, j, ver){
   const bars = decRows(j && j.rows);
   if (!bars.length) return false;
   const T = tickers[s] && !tickers[s].demo ? tickers[s] : (tickers[s] = {sym:s});
-  if (k === 'd'){ T.daily = bars; T.srvD = ver; } else { T.intra = bars; T.im = +j.interval || 30; T.srvM = ver; }
+  if (k === 'd'){ T.daily = bars; T.srvD = ver; T.div = (j.div || []).map(x => [pdate(x[0]), +x[1]]).filter(x => isFinite(x[0]) && x[1] > 0); } else { T.intra = bars; T.im = +j.interval || 30; T.srvM = ver; }
   T.up = Date.now(); T.demo = false; await persist(T); return true;
 }
 function srvAfter(changed, failed, msg){
