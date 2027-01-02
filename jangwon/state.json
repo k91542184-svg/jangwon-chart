@@ -15,6 +15,7 @@
     "QQQ",
     "LLY",
     "GOOGL",
+    "WTI-OIL",
     "META",
     "AMZN",
     "SPCX",
@@ -24,7 +25,6 @@
     "VST",
     "VRT",
     "AMD",
-    "WTI-OIL",
     "COPPER",
     "COHR",
     "SNOW",
@@ -280,6 +280,6 @@
  "palette": {},
  "myColors": [],
  "symMarks": {},
- "savedAt": "2027-01-02T14:02:07.731Z",
+ "savedAt": "2027-01-02T14:02:10.918Z",
  "from": "천기누설 PC"
 }
