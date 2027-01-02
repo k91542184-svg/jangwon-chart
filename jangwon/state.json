@@ -16,6 +16,7 @@
     "LLY",
     "GOOGL",
     "WTI-OIL",
+    "COPPER",
     "META",
     "AMZN",
     "SPCX",
@@ -25,7 +26,6 @@
     "VST",
     "VRT",
     "AMD",
-    "COPPER",
     "COHR",
     "SNOW",
     "DELL",
@@ -280,6 +280,6 @@
  "palette": {},
  "myColors": [],
  "symMarks": {},
- "savedAt": "2027-01-02T14:02:10.918Z",
+ "savedAt": "2027-01-02T14:02:12.980Z",
  "from": "천기누설 PC"
 }
