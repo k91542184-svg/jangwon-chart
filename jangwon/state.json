@@ -33,6 +33,7 @@
     "EQT",
     "SNDK",
     "ASX",
+    "WTI-OIL",
     "NBIS",
     "TSM",
     "SMH",
@@ -41,7 +42,6 @@
     "ORCL",
     "COST",
     "XBI",
-    "WTI-OIL",
     "COPPER",
     "JPM",
     "GS",
@@ -280,6 +280,6 @@
  "palette": {},
  "myColors": [],
  "symMarks": {},
- "savedAt": "2027-01-02T14:01:55.083Z",
+ "savedAt": "2027-01-02T14:01:59.800Z",
  "from": "천기누설 PC"
 }
