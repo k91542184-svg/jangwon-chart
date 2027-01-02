@@ -34,6 +34,7 @@
     "SNDK",
     "ASX",
     "WTI-OIL",
+    "COPPER",
     "NBIS",
     "TSM",
     "SMH",
@@ -42,7 +43,6 @@
     "ORCL",
     "COST",
     "XBI",
-    "COPPER",
     "JPM",
     "GS",
     "WDC",
@@ -280,6 +280,6 @@
  "palette": {},
  "myColors": [],
  "symMarks": {},
- "savedAt": "2027-01-02T14:01:59.800Z",
+ "savedAt": "2027-01-02T14:02:02.226Z",
  "from": "천기누설 PC"
 }
