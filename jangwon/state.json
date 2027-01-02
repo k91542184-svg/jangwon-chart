@@ -5,11 +5,11 @@
    "syms": [
     "TNX",
     "COPPER",
+    "WTI-OIL",
     "NVDA",
     "ANT",
     "KRE",
     "VIX",
-    "WTI-OIL",
     "DJI",
     "SPX",
     "IXIC",
@@ -280,6 +280,6 @@
  "palette": {},
  "myColors": [],
  "symMarks": {},
- "savedAt": "2027-01-02T14:02:36.946Z",
+ "savedAt": "2027-01-02T14:02:39.009Z",
  "from": "천기누설 PC"
 }
