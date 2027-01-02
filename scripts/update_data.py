@@ -26,7 +26,8 @@ WANT_M30 = bool(cfg.get("intraday_30m", True))
 MAX_M30 = int(cfg.get("max_30m_bars", 5000))
 
 # 앱에서는 ^ 없이 입력한 지수·금리 코드를 Yahoo 코드로 바꿔서 받습니다. (파일 이름은 입력한 코드 그대로)
-YAHOO = {"SPX": "^GSPC", "IXIC": "^IXIC", "DJI": "^DJI", "TNX": "^TNX", "VIX": "^VIX"}
+YAHOO = {"SPX": "^GSPC", "IXIC": "^IXIC", "DJI": "^DJI", "TNX": "^TNX", "VIX": "^VIX", "WTI-OIL": "CL=F", "COPPER": "HG=F"}
+FUTURES = {k for k, v in YAHOO.items() if v.endswith("=F")}  # 선물: 저녁(18시~)부터 다음 거래일 봉이 생기므로 따로 다룸
 
 meta_path = DATA / "meta.json"
 old_meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {}
@@ -145,6 +146,15 @@ for sym in targets:
         ny = dt.datetime.now(NY)
         if not crypto and rows and rows[-1][0] == ny.strftime("%Y-%m-%d") and (ny.hour * 60 + ny.minute) < 16 * 60 + 20:
             rows = rows[:-1]
+        if sym in FUTURES:
+            # 아직 끝나지 않은 다음 거래일 봉과 같은 날짜로 겹쳐 온 봉, 0 이하 가격(2020-04 원유)은 뺌
+            seen, keep = set(), []
+            for r in rows:
+                if r[0] > ny.strftime("%Y-%m-%d") or r[0] in seen or min(r[1:5]) <= 0:
+                    continue
+                seen.add(r[0])
+                keep.append(r)
+            rows = keep
         if not rows:
             raise ValueError("읽을 수 있는 가격 행이 없습니다")
         dp = DATA / "daily" / f"{sym}.json"
@@ -191,7 +201,7 @@ if symbols and (ok > 0 or not targets):
                 p.unlink()
                 print(f"{p.stem}: 목록에서 빠져 {sub} 파일을 지웠습니다")
 
-dates = [v["d"] for k, v in meta["symbols"].items() if v.get("d") and not is_crypto(k)]
+dates = [v["d"] for k, v in meta["symbols"].items() if v.get("d") and not is_crypto(k) and k not in FUTURES]
 meta["market_date"] = max(dates) if dates else old_meta.get("market_date")
 meta["updated"] = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 write(meta_path, meta)

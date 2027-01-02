@@ -7,7 +7,7 @@ from datetime import datetime, timezone, timedelta
 
 CG, JC, LAST, CFG = 'cheongi/state.json', 'jangwon/state.json', 'sync/last.json', 'config.json'
 FOLDER = '천기누설 추가'                     # 천기누설에서 넣은 종목이 들어가는 장원 차트 폴더
-TO_JC = {'^GSPC': 'SPX', '^DJI': 'DJI', '^IXIC': 'IXIC', '^TNX': 'TNX', '^VIX': 'VIX'}
+TO_JC = {'^GSPC': 'SPX', '^DJI': 'DJI', '^IXIC': 'IXIC', '^TNX': 'TNX', '^VIX': 'VIX', 'CL=F': 'WTI-OIL', 'HG=F': 'COPPER'}
 TO_CG = {v: k for k, v in TO_JC.items()}
 OK = re.compile(r'^[A-Z0-9][A-Z0-9.\-]{0,11}$')
 MAX_DEL = 15                                  # 한 번에 이보다 많이 빠지면 오류로 보고 삭제하지 않음
