@@ -3,9 +3,9 @@
   {
    "name": "보유 종목",
    "syms": [
+    "TNX",
     "NVDA",
     "ANT",
-    "TNX",
     "KRE",
     "VIX",
     "WTI-OIL",
@@ -280,6 +280,6 @@
  "palette": {},
  "myColors": [],
  "symMarks": {},
- "savedAt": "2027-01-02T14:02:21.694Z",
+ "savedAt": "2027-01-02T14:02:32.228Z",
  "from": "천기누설 PC"
 }
