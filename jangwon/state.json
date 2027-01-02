@@ -24,6 +24,7 @@
     "VST",
     "VRT",
     "AMD",
+    "WTI-OIL",
     "COHR",
     "SNOW",
     "DELL",
@@ -33,7 +34,6 @@
     "EQT",
     "SNDK",
     "ASX",
-    "WTI-OIL",
     "COPPER",
     "NBIS",
     "TSM",
@@ -280,6 +280,6 @@
  "palette": {},
  "myColors": [],
  "symMarks": {},
- "savedAt": "2027-01-02T14:02:02.226Z",
+ "savedAt": "2027-01-02T14:02:05.557Z",
  "from": "천기누설 PC"
 }
