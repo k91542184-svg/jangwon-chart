@@ -146,7 +146,9 @@
   "SMTC",
   "SITM",
   "LSCC",
-  "IBM"
+  "IBM",
+  "CL=F",
+  "HG=F"
  ],
  "settings": {
   "darvasK": 3,
@@ -193,6 +195,6 @@
   "box": true,
   "sig": true
  },
- "savedAt": "2027-01-02T13:39:03.750Z",
- "from": "장원 차트"
+ "savedAt": "2027-01-02T13:47:49.945Z",
+ "from": "Claude"
 }

@@ -81,7 +81,9 @@
     "NET",
     "TSLA",
     "CGNX",
-    "SYM"
+    "SYM",
+    "WTI-OIL",
+    "COPPER"
    ]
   },
   {
@@ -278,6 +280,6 @@
  "palette": {},
  "myColors": [],
  "symMarks": {},
- "savedAt": "2027-01-02T13:39:02.750Z",
- "from": "PC"
+ "savedAt": "2027-01-02T13:47:49.945Z",
+ "from": "Claude"
 }
