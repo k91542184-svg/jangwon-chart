@@ -81,8 +81,7 @@
     "NET",
     "TSLA",
     "CGNX",
-    "SYM",
-    "CLMAIN"
+    "SYM"
    ]
   },
   {
@@ -279,6 +278,6 @@
  "palette": {},
  "myColors": [],
  "symMarks": {},
- "savedAt": "2027-01-02T13:38:46.753Z",
+ "savedAt": "2027-01-02T13:39:02.750Z",
  "from": "PC"
 }
