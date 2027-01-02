@@ -77,13 +77,13 @@
     "DDOG",
     "CCL",
     "WTI-OIL",
+    "COPPER",
     "JBL",
     "WOLF",
     "NET",
     "TSLA",
     "CGNX",
-    "SYM",
-    "COPPER"
+    "SYM"
    ]
   },
   {
@@ -280,6 +280,6 @@
  "palette": {},
  "myColors": [],
  "symMarks": {},
- "savedAt": "2027-01-02T14:01:28.949Z",
+ "savedAt": "2027-01-02T14:01:31.001Z",
  "from": "천기누설 PC"
 }
