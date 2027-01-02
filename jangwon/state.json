@@ -4,12 +4,12 @@
    "name": "보유 종목",
    "syms": [
     "TNX",
+    "COPPER",
     "NVDA",
     "ANT",
     "KRE",
     "VIX",
     "WTI-OIL",
-    "COPPER",
     "DJI",
     "SPX",
     "IXIC",
@@ -280,6 +280,6 @@
  "palette": {},
  "myColors": [],
  "symMarks": {},
- "savedAt": "2027-01-02T14:02:32.228Z",
+ "savedAt": "2027-01-02T14:02:36.946Z",
  "from": "천기누설 PC"
 }
