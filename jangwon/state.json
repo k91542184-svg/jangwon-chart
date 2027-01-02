@@ -76,13 +76,13 @@
     "DRI",
     "DDOG",
     "CCL",
+    "WTI-OIL",
     "JBL",
     "WOLF",
     "NET",
     "TSLA",
     "CGNX",
     "SYM",
-    "WTI-OIL",
     "COPPER"
    ]
   },
@@ -280,6 +280,6 @@
  "palette": {},
  "myColors": [],
  "symMarks": {},
- "savedAt": "2027-01-02T13:47:49.945Z",
- "from": "Claude"
+ "savedAt": "2027-01-02T14:01:28.949Z",
+ "from": "천기누설 PC"
 }
