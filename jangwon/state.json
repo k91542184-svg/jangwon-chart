@@ -58,6 +58,7 @@
     "DRAM",
     "CIEN",
     "AMAT",
+    "WTI-OIL",
     "AAOI",
     "TLN",
     "PWR",
@@ -67,7 +68,6 @@
     "NOW",
     "LNG",
     "ALAB",
-    "WTI-OIL",
     "COPPER",
     "BTC-USD",
     "ETH-USD",
@@ -280,6 +280,6 @@
  "palette": {},
  "myColors": [],
  "symMarks": {},
- "savedAt": "2027-01-02T14:01:35.665Z",
+ "savedAt": "2027-01-02T14:01:40.381Z",
  "from": "천기누설 PC"
 }
